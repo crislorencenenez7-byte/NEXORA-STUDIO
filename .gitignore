@@ -7,3 +7,7 @@ dist/
 .vscode/
 *.log
 .DS_Store
+
+# Temporary editor backups
+*.backup
+*.backup-*

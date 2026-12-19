@@ -1,121 +1,407 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import {
+  Box, Circle, Cylinder, Trash2, Plus, Search,
+  Layers, Settings2, Play, Save, Grid3X3,
+  Move3D, Rotate3D, Maximize, Terminal, ChevronDown,
+  MousePointer2, Folder, Eye, Code2
+} from 'lucide-react'
 import './App.css'
 
+type ObjectType = 'Cube' | 'Sphere' | 'Cylinder'
+
+type SceneObject = {
+  id: string
+  name: string
+  type: ObjectType
+  position: [number, number, number]
+  scale: [number, number, number]
+  color: string
+}
+
+const initialObjects: SceneObject[] = [
+  {
+    id: 'base',
+    name: 'Baseplate',
+    type: 'Cube',
+    position: [0, -0.55, 0],
+    scale: [8, 0.2, 8],
+    color: '#3975ad'
+  },
+  {
+    id: 'part-1',
+    name: 'Part',
+    type: 'Cube',
+    position: [0, 0.5, 0],
+    scale: [1, 1, 1],
+    color: '#3988d8'
+  }
+]
+
 function App() {
-  const [count, setCount] = useState(0)
+  const viewportRef = useRef<HTMLDivElement>(null)
+  const meshMap = useRef<Map<string, THREE.Mesh>>(new Map())
+  const [objects, setObjects] = useState<SceneObject[]>(initialObjects)
+  const [selectedId, setSelectedId] = useState('part-1')
+  const [logs, setLogs] = useState<string[]>(['NEXORA Studio initialized.', '3D viewport ready.'])
+  const [activeTab, setActiveTab] = useState('Home')
+  const [activeTool, setActiveTool] = useState('Select')
+  const [search, setSearch] = useState('')
+
+  const selected = objects.find(obj => obj.id === selectedId)
+
+  const log = useCallback((message: string) => {
+    setLogs(previous => [...previous.slice(-80), message])
+  }, [])
+
+  const addObject = useCallback((type: ObjectType) => {
+    const id = `object-${Date.now()}-${Math.floor(Math.random() * 1000)}`
+    const count = objects.filter(obj => obj.type === type).length + 1
+    const newObject: SceneObject = {
+      id,
+      name: `${type}${count}`,
+      type,
+      position: [0, 0.5, 0],
+      scale: [1, 1, 1],
+      color: '#3988d8'
+    }
+    setObjects(previous => [...previous, newObject])
+    setSelectedId(id)
+    log(`Inserted ${newObject.name}`)
+  }, [objects, log])
+
+  const deleteSelected = useCallback(() => {
+    if (!selected) return
+    if (selected.name === 'Baseplate') {
+      log('Baseplate cannot be deleted in this prototype.')
+      return
+    }
+    setObjects(previous => previous.filter(obj => obj.id !== selectedId))
+    log(`Deleted ${selected.name}`)
+    setSelectedId('base')
+  }, [selected, selectedId, log])
+
+  const updateSelected = useCallback((
+    field: 'position' | 'scale',
+    axis: number,
+    value: number
+  ) => {
+    setObjects(previous => previous.map(obj => {
+      if (obj.id !== selectedId) return obj
+      const next = [...obj[field]] as [number, number, number]
+      next[axis] = value
+      return { ...obj, [field]: next }
+    }))
+  }, [selectedId])
+
+  useEffect(() => {
+    const host = viewportRef.current
+    if (!host) return
+
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color('#171d29')
+
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 1000)
+    camera.position.set(8, 7, 10)
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true })
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    host.appendChild(renderer.domElement)
+
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableDamping = true
+    controls.target.set(0, 0, 0)
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x45516b, 2))
+
+    const sun = new THREE.DirectionalLight(0xffffff, 2.5)
+    sun.position.set(5, 10, 7)
+    sun.castShadow = true
+    scene.add(sun)
+
+    const grid = new THREE.GridHelper(40, 40, 0x52647c, 0x344052)
+    grid.position.y = -0.43
+    scene.add(grid)
+
+    const axes = new THREE.AxesHelper(2)
+    axes.position.set(-3.8, -0.4, -3.8)
+    scene.add(axes)
+
+    const resize = () => {
+      const width = host.clientWidth
+      const height = host.clientHeight
+      if (!width || !height) return
+      camera.aspect = width / height
+      camera.updateProjectionMatrix()
+      renderer.setSize(width, height)
+    }
+
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(host)
+
+    const raycaster = new THREE.Raycaster()
+    const pointer = new THREE.Vector2()
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return
+      const rect = renderer.domElement.getBoundingClientRect()
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+      raycaster.setFromCamera(pointer, camera)
+      const hits = raycaster.intersectObjects([...meshMap.current.values()])
+      if (hits.length) {
+        const id = hits[0].object.userData.id as string
+        if (id) setSelectedId(id)
+      }
+    }
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown)
+
+    let frame = 0
+    const animate = () => {
+      frame = requestAnimationFrame(animate)
+      controls.update()
+      renderer.render(scene, camera)
+    }
+    animate()
+
+    const sceneRef = { scene }
+    ;(host as HTMLDivElement & { __nexoraScene?: THREE.Scene }).__nexoraScene = sceneRef.scene
+
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown)
+      controls.dispose()
+      meshMap.current.forEach(mesh => {
+        mesh.geometry.dispose()
+        const material = mesh.material
+        if (Array.isArray(material)) material.forEach(m => m.dispose())
+        else material.dispose()
+      })
+      meshMap.current.clear()
+      renderer.dispose()
+      renderer.domElement.remove()
+    }
+  }, [])
+
+  useEffect(() => {
+    const host = viewportRef.current as (HTMLDivElement & {
+      __nexoraScene?: THREE.Scene
+    }) | null
+    const scene = host?.__nexoraScene
+    if (!scene) return
+
+    const activeIds = new Set(objects.map(obj => obj.id))
+
+    meshMap.current.forEach((mesh, id) => {
+      if (!activeIds.has(id)) {
+        scene.remove(mesh)
+        mesh.geometry.dispose()
+        ;(mesh.material as THREE.Material).dispose()
+        meshMap.current.delete(id)
+      }
+    })
+
+    objects.forEach(obj => {
+      let mesh = meshMap.current.get(obj.id)
+
+      if (!mesh) {
+        let geometry: THREE.BufferGeometry
+        if (obj.type === 'Sphere') {
+          geometry = new THREE.SphereGeometry(0.5, 32, 24)
+        } else if (obj.type === 'Cylinder') {
+          geometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 32)
+        } else {
+          geometry = new THREE.BoxGeometry(1, 1, 1)
+        }
+
+        mesh = new THREE.Mesh(
+          geometry,
+          new THREE.MeshStandardMaterial({
+            color: obj.color,
+            roughness: 0.65,
+            metalness: 0.1
+          })
+        )
+        mesh.userData.id = obj.id
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+        scene.add(mesh)
+        meshMap.current.set(obj.id, mesh)
+      }
+
+      mesh.position.set(...obj.position)
+      mesh.scale.set(...obj.scale)
+
+      const material = mesh.material as THREE.MeshStandardMaterial
+      material.emissive.set(obj.id === selectedId ? '#173b62' : '#000000')
+    })
+  }, [objects, selectedId])
+
+  const visibleObjects = objects.filter(obj =>
+    obj.name.toLowerCase().includes(search.toLowerCase())
+  )
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <main className="studio">
+      <header className="topbar">
+        <div className="brand">
+          <div className="brand-mark"><Box size={22} /></div>
+          <div>
+            <strong>NEXORA</strong>
+            <span>STUDIO</span>
+          </div>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
+
+        <div className="project-name">
+          <span>Workspace</span>
+          <ChevronDown size={14} />
+          <b>Untitled Project</b>
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
+
+        <div className="top-actions">
+          <button className="icon-button" title="Save project" onClick={() => log('Project save is not connected yet.')}><Save size={17} /></button>
+          <button className="publish-button" onClick={() => log('Publishing is not available yet.')}>Publish</button>
+        </div>
+      </header>
+
+      <nav className="ribbon">
+        <div className="ribbon-tabs">
+          {['Home', 'Model', 'Avatar', 'Test', 'View', 'Plugins'].map(tab => (
+            <button
+              key={tab}
+              className={activeTab === tab ? 'ribbon-tab active' : 'ribbon-tab'}
+              onClick={() => setActiveTab(tab)}
+            >{tab}</button>
+          ))}
+        </div>
+        <div className="ribbon-tools">
+          <button onClick={() => setActiveTool('Select')} className={activeTool === 'Select' ? 'tool active' : 'tool'}><MousePointer2 size={16} /> Select</button>
+          <button onClick={() => setActiveTool('Move')} className={activeTool === 'Move' ? 'tool active' : 'tool'}><Move3D size={16} /> Move</button>
+          <button onClick={() => setActiveTool('Rotate')} className={activeTool === 'Rotate' ? 'tool active' : 'tool'}><Rotate3D size={16} /> Rotate</button>
+          <button onClick={() => setActiveTool('Scale')} className={activeTool === 'Scale' ? 'tool active' : 'tool'}><Maximize size={16} /> Scale</button>
+          <div className="ribbon-divider" />
+          <button className="tool" onClick={() => log('Play test mode is not connected yet.')}><Play size={16} /> Play</button>
+        </div>
+      </nav>
+
+      <section className="workspace">
+        <aside className="toolbox panel">
+          <div className="panel-heading">
+            <span><Grid3X3 size={15} /> TOOLBOX</span>
+            <button className="subtle-icon"><ChevronDown size={14} /></button>
+          </div>
+          <div className="search-box">
+            <Search size={14} />
+            <input placeholder="Search objects..." value={search} onChange={e => setSearch(e.target.value)} />
+          </div>
+          <div className="toolbox-section">INSERT OBJECT</div>
+          <button className="asset-item" onClick={() => addObject('Cube')}><Box size={19} /><span><b>Part</b><small>Basic cube object</small></span><Plus size={15} /></button>
+          <button className="asset-item" onClick={() => addObject('Sphere')}><Circle size={19} /><span><b>Sphere</b><small>Round object</small></span><Plus size={15} /></button>
+          <button className="asset-item" onClick={() => addObject('Cylinder')}><Cylinder size={19} /><span><b>Cylinder</b><small>Tube object</small></span><Plus size={15} /></button>
+          <div className="toolbox-section">WORKSPACE</div>
+          <div className="toolbox-hint"><Folder size={16} /><span>Scene Objects</span><small>{objects.length}</small></div>
+          <div className="toolbox-footer">NEXORA ASSET LIBRARY<br /><span>Local prototype assets</span></div>
+        </aside>
+
+        <section className="center-column">
+          <div className="viewport-panel panel">
+            <div className="viewport-heading">
+              <div><Eye size={15} /><b>3D VIEWPORT</b><span className="live-dot" /></div>
+              <span className="viewport-mode">Perspective · {activeTool}</span>
+            </div>
+            <div className="viewport" ref={viewportRef}>
+              <div className="viewport-label">NEXORA SCENE</div>
+              <div className="viewport-controls">Left click: Select · Drag: Orbit · Scroll: Zoom</div>
+            </div>
+            <div className="viewport-footer">
+              <span><span className="status-dot" /> Ready</span>
+              <span>Objects: {objects.length}</span>
+              <span>Renderer: WebGL</span>
+            </div>
+          </div>
+
+          <div className="output-panel panel">
+            <div className="panel-heading">
+              <span><Terminal size={15} /> OUTPUT</span>
+              <button className="clear-button" onClick={() => setLogs([])}>Clear</button>
+            </div>
+            <div className="output-lines">
+              {logs.map((entry, index) => (
+                <div className="output-line" key={`${index}-${entry}`}>
+                  <span>{String(index + 1).padStart(2, '0')}</span>{entry}
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <aside className="right-column">
+          <section className="explorer-panel panel">
+            <div className="panel-heading">
+              <span><Layers size={15} /> EXPLORER</span>
+              <button className="subtle-icon" onClick={() => addObject('Cube')}><Plus size={15} /></button>
+            </div>
+            <div className="explorer-tree">
+              <div className="tree-root"><ChevronDown size={14} /><Folder size={15} /> Workspace</div>
+              {visibleObjects.map(obj => (
+                <button
+                  key={obj.id}
+                  className={selectedId === obj.id ? 'tree-item selected' : 'tree-item'}
+                  onClick={() => setSelectedId(obj.id)}
+                >
+                  {obj.type === 'Sphere' ? <Circle size={14} /> : obj.type === 'Cylinder' ? <Cylinder size={14} /> : <Box size={14} />}
+                  {obj.name}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="properties-panel panel">
+            <div className="panel-heading">
+              <span><Settings2 size={15} /> PROPERTIES</span>
+            </div>
+            {selected ? (
+              <div className="properties-content">
+                <div className="selected-object">
+                  <Box size={20} />
+                  <div><b>{selected.name}</b><small>{selected.type}</small></div>
+                </div>
+                <div className="property-group">
+                  <div className="property-title">TRANSFORM</div>
+                  <div className="property-label">Position</div>
+                  {(['X', 'Y', 'Z'] as const).map((axis, index) => (
+                    <label className="property-row" key={`p-${axis}`}>
+                      <span>{axis}</span>
+                      <input type="number" step="0.1" value={selected.position[index]} onChange={e => updateSelected('position', index, Number(e.target.value))} />
+                    </label>
+                  ))}
+                  <div className="property-label">Scale</div>
+                  {(['X', 'Y', 'Z'] as const).map((axis, index) => (
+                    <label className="property-row" key={`s-${axis}`}>
+                      <span>{axis}</span>
+                      <input type="number" min="0.1" step="0.1" value={selected.scale[index]} onChange={e => updateSelected('scale', index, Math.max(0.1, Number(e.target.value)))} />
+                    </label>
+                  ))}
+                </div>
+                <button className="delete-button" onClick={deleteSelected}><Trash2 size={15} /> Delete Object</button>
+              </div>
+            ) : <div className="empty-properties">Select an object to edit its properties.</div>}
+          </section>
+        </aside>
       </section>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      <footer className="statusbar">
+        <span><span className="status-dot" /> NEXORA Studio v0.3.0</span>
+        <span><Code2 size={13} /> React + Three.js Prototype</span>
+        <span>Ready</span>
+      </footer>
+    </main>
   )
 }
 
