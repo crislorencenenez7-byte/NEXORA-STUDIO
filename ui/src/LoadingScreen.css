@@ -327,3 +327,183 @@
     animation: none;
   }
 }
+
+/* =========================================
+   NEXORA — FULLY RESPONSIVE LOADING SCENE
+   ========================================= */
+
+.nx-loading {
+  width: 100%;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding:
+    max(12px, env(safe-area-inset-top))
+    max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+}
+
+.nx-loading-header {
+  left: clamp(12px, 3vw, 30px);
+  right: clamp(12px, 3vw, 30px);
+  font-size: clamp(8px, 1.2vw, 11px);
+}
+
+.nx-loading-card {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 110px);
+  overflow-y: auto;
+  padding: clamp(16px, 3.5vw, 32px);
+  margin: 0;
+}
+
+.nx-loading-card h1 {
+  font-size: clamp(25px, 6vw, 56px);
+  overflow-wrap: anywhere;
+}
+
+.nx-loading-card h2 {
+  font-size: clamp(9px, 1.5vw, 11px);
+  letter-spacing: clamp(1px, .5vw, 4px);
+}
+
+.nx-loading-card p {
+  font-size: clamp(9px, 1.4vw, 11px);
+}
+
+.nx-progress-info {
+  font-size: clamp(8px, 1.2vw, 9px);
+}
+
+.nx-bottom-note {
+  right: clamp(12px, 3vw, 25px);
+  bottom: clamp(10px, 2vh, 20px);
+  font-size: clamp(7px, 1vw, 9px);
+}
+
+.nx-planet {
+  width: clamp(90px, 24vw, 260px);
+}
+
+.nx-platform {
+  width: max(100vw, 700px);
+}
+
+.nx-grid {
+  background-size: clamp(25px, 4vw, 45px) clamp(25px, 4vw, 45px);
+}
+
+/* Small screens */
+@media (max-width: 480px) {
+  .nx-loading-card {
+    width: calc(100vw - 28px);
+    padding: 18px 15px;
+  }
+
+  .nx-loading-card h1 {
+    font-size: clamp(25px, 8vw, 36px);
+    letter-spacing: 1.5px;
+  }
+
+  .nx-loading-card h2 {
+    letter-spacing: 2px;
+  }
+
+  .nx-loading-header {
+    top: 12px;
+  }
+
+  .nx-loading-header span {
+    display: none;
+  }
+
+  .nx-loading-header small {
+    font-size: 8px;
+  }
+
+  .nx-planet {
+    right: -5%;
+    top: 12%;
+    opacity: .7;
+  }
+
+  .nx-city {
+    left: 0;
+    right: 0;
+    bottom: 12%;
+  }
+}
+
+/* Portrait orientation */
+@media (orientation: portrait) {
+  .nx-loading-card {
+    width: min(480px, calc(100vw - 28px));
+    margin-top: 12px;
+  }
+
+  .nx-planet {
+    top: 17%;
+    right: -8%;
+  }
+
+  .nx-city {
+    bottom: 9%;
+    height: 22%;
+  }
+
+  .nx-platform {
+    bottom: -18%;
+  }
+}
+
+/* Landscape orientation */
+@media (orientation: landscape) {
+  .nx-loading-card {
+    width: min(560px, 72vw);
+    max-height: calc(100dvh - 90px);
+  }
+
+  .nx-city {
+    bottom: 13%;
+  }
+
+  .nx-planet {
+    right: 12%;
+    top: 12%;
+  }
+}
+
+/* Short landscape screens, including mobile */
+@media (max-height: 430px) {
+  .nx-loading-header {
+    top: 7px;
+  }
+
+  .nx-loading-card {
+    width: min(520px, 68vw);
+    max-height: calc(100dvh - 65px);
+    padding: 12px 20px;
+  }
+
+  .nx-loading-card h1 {
+    margin-top: 10px;
+    font-size: clamp(23px, 5vh, 34px);
+  }
+
+  .nx-loading-card h2 {
+    margin-top: 7px;
+  }
+
+  .nx-loading-card p {
+    margin-bottom: 12px;
+  }
+
+  .nx-city {
+    bottom: 8%;
+  }
+
+  .nx-bottom-note {
+    bottom: 5px;
+  }
+}
