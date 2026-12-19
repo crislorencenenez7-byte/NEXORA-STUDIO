@@ -8,6 +8,7 @@ import {
   MousePointer2, Folder, Eye, Code2
 } from 'lucide-react'
 import './App.css'
+import LoadingScreen from './LoadingScreen'
 
 type ObjectType = 'Cube' | 'Sphere' | 'Cylinder'
 
@@ -48,6 +49,7 @@ function App() {
   const [activeTab, setActiveTab] = useState('Home')
   const [activeTool, setActiveTool] = useState('Select')
   const [search, setSearch] = useState('')
+  const [showLoading, setShowLoading] = useState(true)
 
   const selected = objects.find(obj => obj.id === selectedId)
 
@@ -242,6 +244,8 @@ function App() {
       material.emissive.set(obj.id === selectedId ? '#173b62' : '#000000')
     })
   }, [objects, selectedId])
+
+  if (showLoading) return <LoadingScreen onComplete={() => setShowLoading(false)} />
 
   const visibleObjects = objects.filter(obj =>
     obj.name.toLowerCase().includes(search.toLowerCase())
