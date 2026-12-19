@@ -11,3 +11,8 @@ dist/
 # Temporary editor backups
 *.backup
 *.backup-*
+
+# NEXORA Android signing secrets
+*.jks
+*.keystore
+nexora-release-base64.txt
