@@ -1,25 +1,40 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './LoadingScreen.css'
 
 export default function LoadingScreen({ onComplete }: { onComplete: () => void }) {
   const [progress, setProgress] = useState(0)
 
+  const onCompleteRef = useRef(onComplete)
+  onCompleteRef.current = onComplete
+
   useEffect(() => {
     const start = Date.now()
     const duration = 7500
+    let completionTimer: number | undefined
 
     const timer = window.setInterval(() => {
-      const value = Math.min(100, Math.round(((Date.now() - start) / duration) * 100))
+      const value = Math.min(
+        100,
+        Math.round(((Date.now() - start) / duration) * 100)
+      )
+
       setProgress(value)
 
       if (value >= 100) {
         window.clearInterval(timer)
-        window.setTimeout(onComplete, 500)
+        completionTimer = window.setTimeout(() => {
+          onCompleteRef.current()
+        }, 500)
       }
     }, 60)
 
-    return () => window.clearInterval(timer)
-  }, [onComplete])
+    return () => {
+      window.clearInterval(timer)
+      if (completionTimer !== undefined) {
+        window.clearTimeout(completionTimer)
+      }
+    }
+  }, [])
 
   const phase =
     progress < 25 ? 'INITIALIZING NEXORA CORE' :
