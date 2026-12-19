@@ -390,3 +390,179 @@
     height: 20px;
   }
 }
+
+/* OFFICIAL NEXORA LOGO */
+.brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.brand-logo {
+  display: block;
+  width: clamp(90px, 13vw, 180px);
+  height: clamp(32px, 5vh, 54px);
+  object-fit: contain;
+  object-position: left center;
+}
+
+/* =========================================
+   NEXORA STUDIO — DIMENSION-BASED LAYOUT
+   ========================================= */
+
+.studio {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+
+  --nx-width: 100vw;
+  --nx-height: 100dvh;
+  --nx-scale: 1;
+
+  font-size: clamp(9px, calc(12px * var(--nx-scale)), 13px);
+}
+
+.topbar {
+  height: clamp(36px, calc(54px * var(--nx-scale)), 58px);
+  min-height: 0;
+  padding-inline: clamp(6px, calc(16px * var(--nx-scale)), 18px);
+  gap: clamp(5px, calc(28px * var(--nx-scale)), 28px);
+}
+
+.brand {
+  min-width: 0;
+}
+
+.brand-logo {
+  width: clamp(75px, calc(var(--nx-width) * 0.12), 180px);
+  height: clamp(28px, calc(var(--nx-height) * 0.065), 54px);
+  object-fit: contain;
+}
+
+.ribbon {
+  min-height: 0;
+  flex-shrink: 0;
+}
+
+.ribbon-tabs {
+  height: clamp(25px, calc(32px * var(--nx-scale)), 34px);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.ribbon-tools {
+  min-width: 0;
+  overflow-x: auto;
+  flex-shrink: 0;
+  padding: clamp(3px, calc(7px * var(--nx-scale)), 8px);
+}
+
+.workspace {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns:
+    clamp(88px, calc(var(--nx-width) * 0.18), 240px)
+    minmax(0, 1fr)
+    clamp(112px, calc(var(--nx-width) * 0.21), 270px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: clamp(3px, calc(7px * var(--nx-scale)), 8px);
+  padding: clamp(3px, calc(7px * var(--nx-scale)), 8px);
+  overflow: hidden;
+}
+
+.toolbox,
+.center-column,
+.right-column {
+  min-width: 0;
+  min-height: 0;
+}
+
+.center-column {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.viewport-panel {
+  flex: 1;
+  min-height: 0;
+}
+
+.output-panel {
+  height: clamp(55px, calc(var(--nx-height) * 0.18), 145px);
+  min-height: 0;
+  flex-shrink: 0;
+}
+
+.right-column {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.explorer-panel,
+.properties-panel {
+  min-height: 0;
+}
+
+.panel-heading,
+.viewport-heading {
+  height: clamp(26px, calc(38px * var(--nx-scale)), 40px);
+  min-height: 0;
+  flex-shrink: 0;
+}
+
+.viewport-footer {
+  height: clamp(19px, calc(26px * var(--nx-scale)), 28px);
+  flex-shrink: 0;
+}
+
+.statusbar {
+  height: clamp(18px, calc(25px * var(--nx-scale)), 26px);
+  min-height: 0;
+  flex-shrink: 0;
+}
+
+.project-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.top-actions {
+  min-width: 0;
+  gap: clamp(2px, calc(10px * var(--nx-scale)), 10px);
+}
+
+.tool {
+  white-space: nowrap;
+}
+
+.panel {
+  min-width: 0;
+  min-height: 0;
+}
+
+.search-box,
+.property-row,
+.asset-item {
+  min-width: 0;
+}
+
+.viewport {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.viewport canvas {
+  width: 100%;
+  height: 100%;
+}
+

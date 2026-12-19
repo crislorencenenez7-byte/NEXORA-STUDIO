@@ -41,6 +41,7 @@ const initialObjects: SceneObject[] = [
 ]
 
 function App() {
+  const studioRef = useRef<HTMLElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
   const meshMap = useRef<Map<string, THREE.Mesh>>(new Map())
   const [objects, setObjects] = useState<SceneObject[]>(initialObjects)
@@ -50,6 +51,33 @@ function App() {
   const [activeTool, setActiveTool] = useState('Select')
   const [search, setSearch] = useState('')
   const [showLoading, setShowLoading] = useState(true)
+
+
+  // Measure the actual available Studio dimensions.
+  useEffect(() => {
+    const root = studioRef.current
+    if (!root) return
+
+    const updateSize = () => {
+      const width = root.clientWidth
+      const height = root.clientHeight
+      if (!width || !height) return
+
+      const scale = Math.min(width / 1280, height / 800)
+
+      root.style.setProperty('--nx-width', `${width}px`)
+      root.style.setProperty('--nx-height', `${height}px`)
+      root.style.setProperty('--nx-scale', String(
+        Math.max(0.65, Math.min(1.25, scale))
+      ))
+    }
+
+    const observer = new ResizeObserver(updateSize)
+    observer.observe(root)
+    updateSize()
+
+    return () => observer.disconnect()
+  }, [])
 
   const selected = objects.find(obj => obj.id === selectedId)
 
@@ -252,14 +280,10 @@ function App() {
   )
 
   return (
-    <main className="studio">
+    <main className="studio" ref={studioRef}>
       <header className="topbar">
         <div className="brand">
-          <div className="brand-mark"><Box size={22} /></div>
-          <div>
-            <strong>NEXORA</strong>
-            <span>STUDIO</span>
-          </div>
+          <img className="brand-logo" src="./nexora-logo.png" alt="NEXORA" />
         </div>
 
         <div className="project-name">
