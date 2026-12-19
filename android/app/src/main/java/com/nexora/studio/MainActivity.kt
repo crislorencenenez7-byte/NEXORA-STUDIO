@@ -3,14 +3,19 @@ package com.nexora.studio
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.os.Bundle
+import android.util.Log
 import android.view.View
+import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.graphics.Color
+import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private lateinit var assetLoader: WebViewAssetLoader
 
     @Suppress("DEPRECATION")
     private fun hideSystemUI() {
@@ -32,20 +37,44 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.rgb(15, 17, 22)
         hideSystemUI()
 
+        assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler(
+                "/assets/",
+                WebViewAssetLoader.AssetsPathHandler(this)
+            )
+            .build()
+
         webView = WebView(this).apply {
             setBackgroundColor(Color.rgb(15, 17, 22))
 
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.allowFileAccess = true
+            settings.allowFileAccess = false
             settings.allowContentAccess = false
 
-            webViewClient = WebViewClient()
-            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest
+                ) = assetLoader.shouldInterceptRequest(request.url)
+            }
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                    Log.e(
+                        "NEXORA_WEB",
+                        "${message.message()} | ${message.sourceId()}:${message.lineNumber()}"
+                    )
+                    return true
+                }
+            }
         }
 
         setContentView(webView)
-        webView.loadUrl("file:///android_asset/www/index.html")
+
+        webView.loadUrl(
+            "https://appassets.androidplatform.net/assets/www/index.html"
+        )
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
