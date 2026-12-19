@@ -77,7 +77,7 @@ function App() {
     updateSize()
 
     return () => observer.disconnect()
-  }, [])
+  }, [showLoading])
 
   const selected = objects.find(obj => obj.id === selectedId)
 
@@ -217,7 +217,7 @@ function App() {
       renderer.dispose()
       renderer.domElement.remove()
     }
-  }, [])
+  }, [showLoading])
 
   useEffect(() => {
     const host = viewportRef.current as (HTMLDivElement & {

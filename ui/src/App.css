@@ -566,3 +566,258 @@
   height: 100%;
 }
 
+
+/* =========================================
+   NEXORA STUDIO — FINAL RESPONSIVE FIX
+   ========================================= */
+
+.studio {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.topbar {
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.brand {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.brand-logo {
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.project-name {
+  flex: 0 1 auto;
+}
+
+.top-actions {
+  flex: 0 0 auto;
+}
+
+.ribbon {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.workspace {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns:
+    minmax(88px, 18%)
+    minmax(0, 1fr)
+    minmax(112px, 21%);
+  grid-template-rows: minmax(0, 1fr);
+  gap: clamp(3px, 0.7vw, 8px);
+  padding: clamp(3px, 0.7vw, 8px);
+  overflow: hidden;
+}
+
+.toolbox,
+.center-column,
+.right-column {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.center-column {
+  display: flex;
+  flex-direction: column;
+}
+
+.viewport-panel {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.viewport {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.output-panel {
+  flex: 0 1 clamp(65px, 18%, 145px);
+  width: 100%;
+  min-width: 0;
+  min-height: 55px;
+}
+
+.right-column {
+  display: flex;
+  flex-direction: column;
+}
+
+.explorer-panel,
+.properties-panel {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.statusbar {
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Compact landscape screens */
+@media (max-width: 700px) {
+  .workspace {
+    grid-template-columns:
+      minmax(76px, 16%)
+      minmax(0, 1fr)
+      minmax(100px, 19%);
+  }
+
+  .topbar {
+    gap: 7px;
+    padding-inline: 6px;
+  }
+
+  .brand-logo {
+    width: clamp(65px, 12vw, 100px);
+  }
+
+  .project-name {
+    font-size: 9px;
+  }
+
+  .publish-button {
+    padding: 6px 9px;
+  }
+
+  .panel-heading {
+    padding-inline: 6px;
+  }
+
+  .asset-item {
+    gap: 4px;
+    padding: 6px 4px;
+  }
+
+  .toolbox-section {
+    padding-inline: 6px;
+  }
+
+  .property-row {
+    gap: 3px;
+  }
+}
+
+/* Very narrow landscape screens */
+@media (max-width: 480px) {
+  .workspace {
+    grid-template-columns:
+      minmax(68px, 15%)
+      minmax(0, 1fr)
+      minmax(88px, 19%);
+    gap: 3px;
+    padding: 3px;
+  }
+
+  .brand-logo {
+    width: 65px;
+  }
+
+  .project-name b {
+    margin-left: 2px;
+  }
+
+  .top-actions {
+    gap: 2px;
+  }
+
+  .icon-button {
+    padding: 4px;
+  }
+
+  .publish-button {
+    padding: 5px 6px;
+    font-size: 9px;
+  }
+
+  .viewport-footer {
+    gap: 5px;
+    padding-inline: 4px;
+    font-size: 8px;
+  }
+
+  .panel-heading > span {
+    gap: 3px;
+    font-size: 8px;
+  }
+}
+
+/* Portrait fallback for browser/device previews */
+@media (orientation: portrait) and (max-width: 600px) {
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(95px, 32%) minmax(0, 1fr);
+    grid-template-rows: minmax(250px, auto) auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .toolbox {
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 250px;
+  }
+
+  .center-column {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 250px;
+  }
+
+  .right-column {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: 230px;
+  }
+
+  .viewport-panel {
+    min-height: 160px;
+  }
+
+  .output-panel {
+    min-height: 65px;
+  }
+}
+
+/* Short landscape height */
+@media (max-height: 500px) {
+  .output-panel {
+    flex-basis: 65px;
+    min-height: 55px;
+  }
+
+  .panel-heading,
+  .viewport-heading {
+    height: 27px;
+  }
+
+  .toolbox-footer {
+    padding: 5px;
+  }
+}
