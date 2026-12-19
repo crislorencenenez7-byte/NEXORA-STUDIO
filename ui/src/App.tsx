@@ -26,15 +26,15 @@ const initialObjects: SceneObject[] = [
     id: 'base',
     name: 'Baseplate',
     type: 'Cube',
-    position: [0, -0.55, 0],
-    scale: [8, 0.2, 8],
-    color: '#3975ad'
+    position: [0, -0.25, 0],
+    scale: [32, 0.5, 32],
+    color: '#737b83'
   },
   {
     id: 'part-1',
     name: 'Part',
     type: 'Cube',
-    position: [0, 0.5, 0],
+    position: [0, 0.62, 0],
     scale: [1, 1, 1],
     color: '#3988d8'
   }
@@ -152,12 +152,12 @@ function App() {
     sun.castShadow = true
     scene.add(sun)
 
-    const grid = new THREE.GridHelper(40, 40, 0x52647c, 0x344052)
-    grid.position.y = -0.43
+    const grid = new THREE.GridHelper(64, 64, 0x52647c, 0x344052)
+    grid.position.y = -0.505
     scene.add(grid)
 
     const axes = new THREE.AxesHelper(2)
-    axes.position.set(-3.8, -0.4, -3.8)
+    axes.position.set(-15.5, 0.012, -15.5)
     scene.add(axes)
 
     const resize = () => {
@@ -254,10 +254,51 @@ function App() {
           geometry,
           new THREE.MeshStandardMaterial({
             color: obj.color,
-            roughness: 0.65,
-            metalness: 0.1
+            roughness: obj.id === 'base' ? 0.9 : 0.65,
+            metalness: obj.id === 'base' ? 0 : 0.1
           })
         )
+
+        // Build 32 x 32 raised studs directly onto the Baseplate.
+        if (obj.id === 'base') {
+          // Compensate for the Baseplate's 32x horizontal scale.
+          // Each stud is 0.44 units wide and 0.12 units tall in world space.
+          const studRadius = 0.22 / 32
+          const studGeometry = new THREE.CylinderGeometry(
+            studRadius, studRadius, 0.24, 16
+          )
+          const studMaterial = new THREE.MeshStandardMaterial({
+            color: '#87919a',
+            roughness: 0.85,
+            metalness: 0
+          })
+
+          const studs = new THREE.InstancedMesh(
+            studGeometry,
+            studMaterial,
+            32 * 32
+          )
+
+          const matrix = new THREE.Matrix4()
+          let index = 0
+
+          for (let x = 0; x < 32; x++) {
+            for (let z = 0; z < 32; z++) {
+              matrix.makeTranslation(
+                (x - 15.5) / 32,
+                0.62,
+                (z - 15.5) / 32
+              )
+              studs.setMatrixAt(index++, matrix)
+            }
+          }
+
+          studs.instanceMatrix.needsUpdate = true
+          studs.castShadow = true
+          studs.receiveShadow = true
+          mesh.add(studs)
+        }
+
         mesh.userData.id = obj.id
         mesh.castShadow = true
         mesh.receiveShadow = true
