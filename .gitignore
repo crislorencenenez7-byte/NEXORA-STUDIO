@@ -1,0 +1,9 @@
+build/
+node_modules/
+dist/
+.tauri/
+.gradle/
+.idea/
+.vscode/
+*.log
+.DS_Store
