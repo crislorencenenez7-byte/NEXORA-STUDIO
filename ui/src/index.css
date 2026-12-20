@@ -23,3 +23,9 @@ html, body, #root {
 body { overflow: hidden; }
 button, input { font: inherit; }
 button { color: inherit; }
+
+/* NEXORA Studio v0.5.0: allow narrow phone viewports */
+html, body, #root {
+  min-width: 0;
+  overflow: hidden;
+}

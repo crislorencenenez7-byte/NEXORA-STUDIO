@@ -507,3 +507,22 @@
     bottom: 5px;
   }
 }
+
+/* v0.5.0 loading scene polish */
+.nx-loading-card {
+  animation: nx-card-enter .65s cubic-bezier(.2,.8,.2,1) both;
+}
+.nx-loading-header {
+  animation: nx-header-enter .55s ease-out both;
+}
+@keyframes nx-card-enter {
+  from { opacity: 0; transform: translateY(16px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes nx-header-enter {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-loading-card, .nx-loading-header { animation: none; }
+}

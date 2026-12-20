@@ -9,7 +9,7 @@ export default function LoadingScreen({ onComplete }: { onComplete: () => void }
 
   useEffect(() => {
     const start = Date.now()
-    const duration = 7500
+    const duration = 2200
     let completionTimer: number | undefined
 
     const timer = window.setInterval(() => {
@@ -62,7 +62,7 @@ export default function LoadingScreen({ onComplete }: { onComplete: () => void }
       <header className="nx-loading-header">
         <div className="nx-logo">N</div>
         <div>NEXORA <span>CREATION SYSTEM</span></div>
-        <small>STUDIO · 0.3</small>
+        <small>STUDIO · 0.5</small>
       </header>
 
       <section className="nx-loading-card">

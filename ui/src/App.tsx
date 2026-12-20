@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import {
   Box, Circle, Cylinder, Trash2, Plus, Search,
   Layers, Settings2, Play, Save, Grid3X3,
@@ -26,6 +27,7 @@ type SceneObject = {
   position: [number, number, number]
   scale: [number, number, number]
   color: string
+  parentId: string
 }
 
 const initialObjects: SceneObject[] = [
@@ -35,7 +37,8 @@ const initialObjects: SceneObject[] = [
     type: 'Cube',
     position: [0, -0.25, 0],
     scale: [32, 0.5, 32],
-    color: '#737b83'
+    color: '#737b83',
+    parentId: 'workspace'
   },
   {
     id: 'part-1',
@@ -43,7 +46,8 @@ const initialObjects: SceneObject[] = [
     type: 'Cube',
     position: [0, 0.62, 0],
     scale: [1, 1, 1],
-    color: '#3988d8'
+    color: '#3988d8',
+    parentId: 'workspace'
   }
 ]
 
@@ -51,6 +55,7 @@ function App() {
   const studioRef = useRef<HTMLElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
   const meshMap = useRef<Map<string, THREE.Mesh>>(new Map())
+  const transformRef = useRef<TransformControls | null>(null)
   const [objects, setObjects] = useState<SceneObject[]>(initialObjects)
   const [selectedId, setSelectedId] = useState('part-1')
   const [logs, setLogs] = useState<string[]>(['NEXORA Studio initialized.', '3D viewport ready.'])
@@ -110,16 +115,21 @@ function App() {
     setLogs(previous => [...previous.slice(-80), message])
   }, [])
 
-  const addObject = useCallback((type: ObjectType) => {
+  const addObject = useCallback((type: ObjectType, parentId = 'workspace') => {
     const id = `object-${Date.now()}-${Math.floor(Math.random() * 1000)}`
     const count = objects.filter(obj => obj.type === type).length + 1
+    const parent = objects.find(obj => obj.id === parentId)
+    const position: [number, number, number] = parent
+      ? [parent.position[0], parent.position[1] + 1.5, parent.position[2]]
+      : [0, 0.5, 0]
     const newObject: SceneObject = {
       id,
-      name: `${type}${count}`,
+      name: type === 'Cube' ? 'Part' : `${type}${count}`,
       type,
-      position: [0, 0.5, 0],
+      position,
       scale: [1, 1, 1],
-      color: '#3988d8'
+      color: '#3988d8',
+      parentId
     }
     setObjects(previous => [...previous, newObject])
     setSelectedId(id)
@@ -132,7 +142,11 @@ function App() {
       log('Baseplate cannot be deleted in this prototype.')
       return
     }
-    setObjects(previous => previous.filter(obj => obj.id !== selectedId))
+    setObjects(previous => previous
+      .filter(obj => obj.id !== selectedId)
+      .map(obj => obj.parentId === selectedId
+        ? { ...obj, parentId: selected.parentId }
+        : obj))
     log(`Deleted ${selected.name}`)
     setSelectedId('base')
   }, [selected, selectedId, log])
@@ -170,6 +184,13 @@ function App() {
     controls.enableDamping = true
     controls.target.set(0, 0, 0)
 
+    const transform = new TransformControls(camera, renderer.domElement)
+    scene.add(transform.getHelper())
+    transform.addEventListener('dragging-changed', event => {
+      controls.enabled = !event.value
+    })
+    transformRef.current = transform
+
     scene.add(new THREE.HemisphereLight(0xffffff, 0x45516b, 2))
 
     const sun = new THREE.DirectionalLight(0xffffff, 2.5)
@@ -202,7 +223,7 @@ function App() {
     const pointer = new THREE.Vector2()
 
     const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0) return
+      if (event.button !== 0 || transform.dragging) return
       const rect = renderer.domElement.getBoundingClientRect()
       pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
       pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
@@ -232,6 +253,9 @@ function App() {
       observer.disconnect()
       renderer.domElement.removeEventListener('pointerdown', onPointerDown)
       controls.dispose()
+      transform.detach()
+      transform.dispose()
+      transformRef.current = null
       meshMap.current.forEach(mesh => {
         mesh.geometry.dispose()
         const material = mesh.material
@@ -337,13 +361,47 @@ function App() {
       const material = mesh.material as THREE.MeshStandardMaterial
       material.emissive.set(obj.id === selectedId ? '#173b62' : '#000000')
     })
-  }, [objects, selectedId])
+
+    const transform = transformRef.current
+    const selectedMesh = meshMap.current.get(selectedId)
+    if (transform) {
+      if (selectedMesh && activeTool !== 'Select') {
+        transform.attach(selectedMesh)
+        const mode = activeTool === 'Move' ? 'translate'
+          : activeTool === 'Rotate' ? 'rotate' : 'scale'
+        transform.setMode(mode)
+        transform.setSpace('world')
+      } else {
+        transform.detach()
+      }
+    }
+  }, [objects, selectedId, activeTool])
 
   if (showLoading) return <LoadingScreen onComplete={() => setShowLoading(false)} />
 
   const visibleObjects = objects.filter(obj =>
     obj.name.toLowerCase().includes(search.toLowerCase())
   )
+
+  const renderTree = (parentId: string, depth = 0): React.JSX.Element[] =>
+    visibleObjects
+      .filter(obj => obj.parentId === parentId)
+      .map(obj => (
+        <div className="tree-node" key={obj.id}>
+          <div className="tree-node-row">
+            <button
+              className={selectedId === obj.id ? 'tree-item selected' : 'tree-item'}
+              style={{ paddingLeft: `${12 + depth * 14}px` }}
+              onClick={() => setSelectedId(obj.id)}
+            >
+              {obj.type === 'Sphere' ? <Circle size={14} /> : obj.type === 'Cylinder' ? <Cylinder size={14} /> : <Box size={14} />}
+              <span>{obj.name}</span>
+            </button>
+            <button className="tree-add" title={`Add child to ${obj.name}`} onClick={() => addObject('Cube', obj.id)}><Plus size={13} /></button>
+          </div>
+          {renderTree(obj.id, depth + 1)}
+        </div>
+      ))
 
   return (
     <main className="studio" ref={studioRef}>
@@ -403,13 +461,14 @@ function App() {
             <Search size={14} />
             <input placeholder="Search objects..." value={search} onChange={e => setSearch(e.target.value)} />
           </div>
-          <div className="toolbox-section">INSERT OBJECT</div>
-          <button className="asset-item" onClick={() => addObject('Cube')}><Box size={19} /><span><b>Part</b><small>Basic cube object</small></span><Plus size={15} /></button>
-          <button className="asset-item" onClick={() => addObject('Sphere')}><Circle size={19} /><span><b>Sphere</b><small>Round object</small></span><Plus size={15} /></button>
-          <button className="asset-item" onClick={() => addObject('Cylinder')}><Cylinder size={19} /><span><b>Cylinder</b><small>Tube object</small></span><Plus size={15} /></button>
-          <div className="toolbox-section">WORKSPACE</div>
-          <div className="toolbox-hint"><Folder size={16} /><span>Scene Objects</span><small>{objects.length}</small></div>
-          <div className="toolbox-footer">NEXORA ASSET LIBRARY<br /><span>Local prototype assets</span></div>
+          <div className="toolbox-section">ASSET LIBRARY</div>
+          <div className="toolbox-hint"><Folder size={16} /><span>Workspace Objects</span><small>{objects.length}</small></div>
+          <div className="toolbox-empty">
+            <Layers size={25} />
+            <b>Scene Explorer</b>
+            <span>Add and organize objects using the Explorer panel.</span>
+          </div>
+          <div className="toolbox-footer">NEXORA ASSET LIBRARY<br /><span>Scene hierarchy workspace</span></div>
         </aside>
 
         <section className="center-column">
@@ -451,17 +510,11 @@ function App() {
               <button className="subtle-icon" onClick={() => addObject('Cube')}><Plus size={15} /></button>
             </div>
             <div className="explorer-tree">
-              <div className="tree-root"><ChevronDown size={14} /><Folder size={15} /> Workspace</div>
-              {visibleObjects.map(obj => (
-                <button
-                  key={obj.id}
-                  className={selectedId === obj.id ? 'tree-item selected' : 'tree-item'}
-                  onClick={() => setSelectedId(obj.id)}
-                >
-                  {obj.type === 'Sphere' ? <Circle size={14} /> : obj.type === 'Cylinder' ? <Cylinder size={14} /> : <Box size={14} />}
-                  {obj.name}
-                </button>
-              ))}
+              <div className="tree-root">
+                <span><ChevronDown size={14} /><Folder size={15} /> Workspace</span>
+                <button className="tree-add" title="Add Part to Workspace" onClick={() => addObject('Cube', 'workspace')}><Plus size={14} /></button>
+              </div>
+              {renderTree('workspace')}
             </div>
           </section>
 
@@ -500,8 +553,8 @@ function App() {
       </section>
 
       <footer className="statusbar">
-        <span><span className="status-dot" /> NEXORA Studio v0.3.0</span>
-        <span><Code2 size={13} /> React + Three.js Prototype</span>
+        <span><span className="status-dot" /> NEXORA Studio v0.5.0</span>
+        <span><Code2 size={13} /> React + Three.js</span>
         <span>Ready</span>
       </footer>
     </main>

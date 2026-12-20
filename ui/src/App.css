@@ -863,3 +863,87 @@
   .update-banner-copy span { font-size: 9px; }
   .update-now-button { padding: 8px 9px; font-size: 10px; }
 }
+
+/* =====================================================
+   NEXORA STUDIO v0.5.0 — EXPLORER + MOBILE REFINEMENTS
+   ===================================================== */
+.tree-root {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.tree-root > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tree-node { min-width: 0; }
+.tree-node-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.tree-node-row .tree-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow: hidden;
+  text-align: left;
+}
+.tree-node-row .tree-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-add {
+  flex: 0 0 25px;
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: #9eafc4;
+  cursor: pointer;
+}
+.tree-add:hover {
+  color: #8bc9ff;
+  border-color: #42658a;
+  background: #22364f;
+}
+.toolbox-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 110px;
+  padding: 14px;
+  color: #91a4bb;
+  text-align: center;
+}
+.toolbox-empty b { color: #dce8f7; font-size: 12px; }
+.toolbox-empty span { max-width: 190px; font-size: 10px; line-height: 1.5; }
+
+@media (max-width: 760px) {
+  .studio { min-width: 0 !important; }
+  .workspace {
+    min-width: 0;
+    gap: 5px;
+  }
+  .panel { min-width: 0; }
+  .tree-item { font-size: 11px; }
+  .tree-add { flex-basis: 23px; width: 23px; height: 23px; }
+  .toolbox-empty { padding: 8px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .workspace { min-height: 0; }
+  .output-panel { min-height: 58px; }
+  .explorer-panel, .properties-panel { min-height: 0; }
+}
