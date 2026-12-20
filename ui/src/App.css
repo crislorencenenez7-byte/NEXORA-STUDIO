@@ -821,3 +821,45 @@
     padding: 5px;
   }
 }
+
+/* NEXORA in-app update notification */
+.update-banner {
+  flex: 0 0 auto;
+  min-height: 48px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 16px;
+  background: linear-gradient(100deg, #173b60, #225b8d);
+  border-bottom: 1px solid #4b91ca;
+  color: #f4f8ff;
+  z-index: 20;
+}
+.update-banner-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.update-banner-copy strong { font-size: 13px; font-weight: 800; }
+.update-banner-copy span { font-size: 10px; color: #d5e8fa; }
+.update-now-button {
+  flex: 0 0 auto;
+  border: 1px solid #b9dcff;
+  border-radius: 6px;
+  background: #e8f3ff;
+  color: #12395d;
+  padding: 9px 15px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.update-now-button:active { transform: scale(0.97); }
+@media (max-width: 480px) {
+  .update-banner { padding: 6px 8px; gap: 6px; }
+  .update-banner-copy strong { font-size: 11px; }
+  .update-banner-copy span { font-size: 9px; }
+  .update-now-button { padding: 8px 9px; font-size: 10px; }
+}

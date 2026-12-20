@@ -18,7 +18,10 @@ import android.util.Log
 import android.view.View
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import java.io.ByteArrayInputStream
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.graphics.Color
@@ -38,6 +41,9 @@ class MainActivity : Activity() {
     private var downloadId = -1L
     private var downloadedApk: File? = null
     private var receiverRegistered = false
+    private var pendingUpdateVersion: String? = null
+    private var pendingUpdateFileName: String? = null
+    private var pendingUpdateUrl: String? = null
 
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -100,12 +106,52 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            addJavascriptInterface(AndroidBridge(), "NexoraAndroid")
 
             webViewClient = object : WebViewClient() {
+                private fun isTrustedAppUrl(url: android.net.Uri): Boolean {
+                    return url.scheme == "https" &&
+                        url.host == "appassets.androidplatform.net" &&
+                        url.path?.startsWith("/assets/www/") == true
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    return !isTrustedAppUrl(request.url)
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest
-                ) = assetLoader.shouldInterceptRequest(request.url)
+                ): WebResourceResponse? {
+                    if (!isTrustedAppUrl(request.url)) {
+                        return WebResourceResponse(
+                            "text/plain",
+                            "UTF-8",
+                            403,
+                            "Forbidden",
+                            emptyMap(),
+                            ByteArrayInputStream(ByteArray(0))
+                        )
+                    }
+
+                    return assetLoader.shouldInterceptRequest(request.url)
+                        ?: WebResourceResponse(
+                            "text/plain",
+                            "UTF-8",
+                            404,
+                            "Not Found",
+                            emptyMap(),
+                            ByteArrayInputStream(ByteArray(0))
+                        )
+                }
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    super.onPageFinished(view, url)
+                    notifyWebUpdateAvailable()
+                }
             }
 
             webChromeClient = object : WebChromeClient() {
@@ -185,7 +231,10 @@ class MainActivity : Activity() {
 
                 if (isNewerVersion(tag, currentVersion)) {
                     mainHandler.post {
-                        showUpdateDialog(tag, apkName!!, apkUrl!!)
+                        pendingUpdateVersion = tag
+                        pendingUpdateFileName = apkName
+                        pendingUpdateUrl = apkUrl
+                        notifyWebUpdateAvailable()
                     }
                 }
             } catch (e: Exception) {
@@ -214,20 +263,38 @@ class MainActivity : Activity() {
         return false
     }
 
-    private fun showUpdateDialog(tag: String, fileName: String, url: String) {
-        if (isFinishing) return
-
-        AlertDialog.Builder(this)
-            .setTitle("NEXORA Studio Update")
-            .setMessage(
-                "May bagong version na $tag.\n\n" +
-                "Gusto mo bang i-download ang update?"
+    private fun notifyWebUpdateAvailable() {
+        val version = pendingUpdateVersion ?: return
+        if (!::webView.isInitialized) return
+        val safeVersion = JSONObject.quote(version)
+        webView.post {
+            webView.evaluateJavascript(
+                "window.onNexoraUpdateAvailable?.($safeVersion)",
+                null
             )
-            .setPositiveButton("Update Now") { _, _ ->
-                downloadUpdate(fileName, url)
+        }
+    }
+
+    private inner class AndroidBridge {
+        @JavascriptInterface
+        fun onPageReady() {
+            mainHandler.post {
+                notifyWebUpdateAvailable()
             }
-            .setNegativeButton("Later", null)
-            .show()
+        }
+
+        @JavascriptInterface
+        fun downloadUpdate() {
+            mainHandler.post {
+                val fileName = pendingUpdateFileName
+                val url = pendingUpdateUrl
+                if (fileName != null && url != null) {
+                    this@MainActivity.downloadUpdate(fileName, url)
+                } else {
+                    showMessage("Walang available na update download.")
+                }
+            }
+        }
     }
 
     private fun downloadUpdate(fileName: String, url: String) {

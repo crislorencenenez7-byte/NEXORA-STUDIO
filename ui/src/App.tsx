@@ -12,6 +12,13 @@ import LoadingScreen from './LoadingScreen'
 
 type ObjectType = 'Cube' | 'Sphere' | 'Cylinder'
 
+declare global {
+  interface Window {
+    NexoraAndroid?: { onPageReady: () => void; downloadUpdate: () => void }
+    onNexoraUpdateAvailable?: (version: string) => void
+  }
+}
+
 type SceneObject = {
   id: string
   name: string
@@ -51,6 +58,24 @@ function App() {
   const [activeTool, setActiveTool] = useState('Select')
   const [search, setSearch] = useState('')
   const [showLoading, setShowLoading] = useState(true)
+  const [updateVersion, setUpdateVersion] = useState<string | null>(null)
+
+  useEffect(() => {
+    window.onNexoraUpdateAvailable = (version: string) => setUpdateVersion(version)
+
+    // Tell Android that React is ready to receive the pending update.
+    window.NexoraAndroid?.onPageReady()
+
+    return () => { delete window.onNexoraUpdateAvailable }
+  }, [])
+
+  const startUpdate = () => {
+    if (window.NexoraAndroid?.downloadUpdate) {
+      window.NexoraAndroid.downloadUpdate()
+    } else {
+      log('APK update is available in the Android app only.')
+    }
+  }
 
 
   // Measure the actual available Studio dimensions.
@@ -322,6 +347,15 @@ function App() {
 
   return (
     <main className="studio" ref={studioRef}>
+      {updateVersion && (
+        <section className="update-banner" role="status" aria-live="polite">
+          <div className="update-banner-copy">
+            <strong>New Version Detected</strong>
+            <span>NEXORA Studio {updateVersion} is ready to install.</span>
+          </div>
+          <button className="update-now-button" onClick={startUpdate}>Update now!!</button>
+        </section>
+      )}
       <header className="topbar">
         <div className="brand">
           <img className="brand-logo" src="./nexora-logo.png" alt="NEXORA" />
