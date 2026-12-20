@@ -17,6 +17,7 @@ declare global {
   interface Window {
     NexoraAndroid?: { onPageReady: () => void; downloadUpdate: () => void }
     onNexoraUpdateAvailable?: (version: string) => void
+    onNexoraUpdateStatus?: (status: string, progress: number) => void
   }
 }
 
@@ -64,14 +65,26 @@ function App() {
   const [search, setSearch] = useState('')
   const [showLoading, setShowLoading] = useState(true)
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
+  const [updateStatus, setUpdateStatus] = useState('Ready to download')
+  const [updateProgress, setUpdateProgress] = useState(0)
 
   useEffect(() => {
-    window.onNexoraUpdateAvailable = (version: string) => setUpdateVersion(version)
+    window.onNexoraUpdateAvailable = (version: string) => {
+      setUpdateVersion(version)
+    }
+
+    window.onNexoraUpdateStatus = (status: string, progress: number) => {
+      setUpdateStatus(status)
+      setUpdateProgress(Math.max(0, Math.min(100, progress)))
+    }
 
     // Tell Android that React is ready to receive the pending update.
     window.NexoraAndroid?.onPageReady()
 
-    return () => { delete window.onNexoraUpdateAvailable }
+    return () => {
+      delete window.onNexoraUpdateAvailable
+      delete window.onNexoraUpdateStatus
+    }
   }, [])
 
   const startUpdate = () => {
@@ -408,10 +421,42 @@ function App() {
       {updateVersion && (
         <section className="update-banner" role="status" aria-live="polite">
           <div className="update-banner-copy">
-            <strong>New Version Detected</strong>
-            <span>NEXORA Studio {updateVersion} is ready to install.</span>
+            <strong>New Version Detected · v{updateVersion}</strong>
+            <span>{updateStatus}</span>
+            <div
+              className="update-progress-track"
+              role="progressbar"
+              aria-label="Update download progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={updateProgress}
+            >
+              <div
+                className="update-progress-fill"
+                style={{ width: `${updateProgress}%` }}
+              />
+            </div>
+            <small className="update-progress-label">
+              {updateProgress}%
+            </small>
           </div>
-          <button className="update-now-button" onClick={startUpdate}>Update now!!</button>
+          <button
+            className="update-now-button"
+            onClick={startUpdate}
+            disabled={[
+              'Downloading update',
+              'Validating APK',
+              'Opening Android installer'
+            ].includes(updateStatus)}
+          >
+            {updateStatus === 'Downloading update'
+              ? 'Downloading...'
+              : updateStatus === 'Validating APK'
+                ? 'Verifying...'
+                : updateStatus === 'Opening Android installer'
+                  ? 'Opening...'
+                  : 'Update now'}
+          </button>
         </section>
       )}
       <header className="topbar">

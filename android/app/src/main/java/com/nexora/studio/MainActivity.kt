@@ -7,6 +7,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
@@ -21,29 +23,35 @@ import android.webkit.WebChromeClient
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import java.io.ByteArrayInputStream
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.graphics.Color
 import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.Locale
+import java.security.MessageDigest
 
 class MainActivity : Activity() {
+
     private lateinit var webView: WebView
     private lateinit var assetLoader: WebViewAssetLoader
 
     private val mainHandler = Handler(Looper.getMainLooper())
+
     private var downloadId = -1L
     private var downloadedApk: File? = null
     private var receiverRegistered = false
+    private var awaitingInstallPermission = false
+
     private var pendingUpdateVersion: String? = null
     private var pendingUpdateFileName: String? = null
     private var pendingUpdateUrl: String? = null
+
+    private var downloadMonitor: Runnable? = null
 
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -52,21 +60,36 @@ class MainActivity : Activity() {
             val completedId = intent.getLongExtra(
                 DownloadManager.EXTRA_DOWNLOAD_ID, -1L
             )
+
             if (completedId != downloadId) return
 
             val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-            val query = DownloadManager.Query().setFilterById(downloadId)
-            val cursor = manager.query(query)
+            val cursor = manager.query(
+                DownloadManager.Query().setFilterById(downloadId)
+            )
 
             cursor.use {
                 if (it != null && it.moveToFirst()) {
                     val status = it.getInt(
-                        it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+                        it.getColumnIndexOrThrow(
+                            DownloadManager.COLUMN_STATUS
+                        )
                     )
+
                     if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                        downloadedApk?.let { file -> installApk(file) }
+                        stopDownloadMonitor()
+                        downloadedApk?.let { apk ->
+                            setUpdateStatus("Validating APK", 100)
+                            installApk(apk)
+                        }
                     } else {
-                        showMessage("Hindi natapos ang APK download. Subukan ulit.")
+                        stopDownloadMonitor()
+                        downloadId = -1L
+                        setUpdateStatus("Download failed", 0)
+                        showMessage(
+                            "Hindi natapos ang download. " +
+                            "Pakisubukan ulit."
+                        )
                     }
                 }
             }
@@ -106,10 +129,12 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+
             addJavascriptInterface(AndroidBridge(), "NexoraAndroid")
 
             webViewClient = object : WebViewClient() {
-                private fun isTrustedAppUrl(url: android.net.Uri): Boolean {
+
+                private fun isTrustedAppUrl(url: Uri): Boolean {
                     return url.scheme == "https" &&
                         url.host == "appassets.androidplatform.net" &&
                         url.path?.startsWith("/assets/www/") == true
@@ -126,6 +151,7 @@ class MainActivity : Activity() {
                     view: WebView,
                     request: WebResourceRequest
                 ): WebResourceResponse? {
+
                     if (!isTrustedAppUrl(request.url)) {
                         return WebResourceResponse(
                             "text/plain",
@@ -155,10 +181,13 @@ class MainActivity : Activity() {
             }
 
             webChromeClient = object : WebChromeClient() {
-                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                override fun onConsoleMessage(
+                    message: ConsoleMessage
+                ): Boolean {
                     Log.e(
                         "NEXORA_WEB",
-                        "${message.message()} | ${message.sourceId()}:${message.lineNumber()}"
+                        "${message.message()} | " +
+                            "${message.sourceId()}:${message.lineNumber()}"
                     )
                     return true
                 }
@@ -166,6 +195,7 @@ class MainActivity : Activity() {
         }
 
         setContentView(webView)
+
         webView.loadUrl(
             "https://appassets.androidplatform.net/assets/www/index.html"
         )
@@ -175,37 +205,65 @@ class MainActivity : Activity() {
     }
 
     private fun registerDownloadReceiver() {
-        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        val filter = IntentFilter(
+            DownloadManager.ACTION_DOWNLOAD_COMPLETE
+        )
+
         if (android.os.Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(downloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(
+                downloadReceiver,
+                filter,
+                Context.RECEIVER_NOT_EXPORTED
+            )
         } else {
             @Suppress("DEPRECATION")
             registerReceiver(downloadReceiver, filter)
         }
+
         receiverRegistered = true
     }
 
     private fun checkForUpdates() {
         Thread {
             var connection: HttpURLConnection? = null
+
             try {
                 connection = URL(
-                    "https://api.github.com/repos/crislorencenenez7-byte/NEXORA-STUDIO/releases/latest"
+                    "https://api.github.com/repos/" +
+                        "crislorencenenez7-byte/NEXORA-STUDIO/releases/latest"
                 ).openConnection() as HttpURLConnection
 
-                connection.connectTimeout = 12000
-                connection.readTimeout = 12000
-                connection.setRequestProperty("Accept", "application/vnd.github+json")
-                connection.setRequestProperty("User-Agent", "NEXORA-Studio-Android")
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
+                connection.setRequestProperty(
+                    "Accept",
+                    "application/vnd.github+json"
+                )
+                connection.setRequestProperty(
+                    "User-Agent",
+                    "NEXORA-Studio-Android"
+                )
 
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                    throw Exception("GitHub API returned ${connection.responseCode}")
+                    throw Exception(
+                        "GitHub API returned ${connection.responseCode}"
+                    )
                 }
 
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                val body = connection.inputStream
+                    .bufferedReader()
+                    .use { it.readText() }
+
                 val release = JSONObject(body)
+
+                if (release.optBoolean("draft", false) ||
+                    release.optBoolean("prerelease", false)) {
+                    return@Thread
+                }
+
                 val tag = release.optString("tag_name")
-                val assets = release.optJSONArray("assets") ?: return@Thread
+                val assets = release.optJSONArray("assets")
+                    ?: return@Thread
 
                 var apkUrl: String? = null
                 var apkName: String? = null
@@ -214,8 +272,10 @@ class MainActivity : Activity() {
                     val asset = assets.getJSONObject(i)
                     val name = asset.optString("name")
                     val url = asset.optString("browser_download_url")
-                    if (name.endsWith(".apk", ignoreCase = true) &&
-                        url.startsWith("https://github.com/")) {
+
+                    if (name.endsWith(".apk", true) &&
+                        url.startsWith("https://github.com/") &&
+                        !url.contains("/archive/")) {
                         apkName = name
                         apkUrl = url
                         break
@@ -227,7 +287,8 @@ class MainActivity : Activity() {
                 }
 
                 val currentVersion = packageManager
-                    .getPackageInfo(packageName, 0).versionName ?: "0.0.0"
+                    .getPackageInfo(packageName, 0)
+                    .versionName ?: "0.0.0"
 
                 if (isNewerVersion(tag, currentVersion)) {
                     mainHandler.post {
@@ -237,8 +298,12 @@ class MainActivity : Activity() {
                         notifyWebUpdateAvailable()
                     }
                 }
+
             } catch (e: Exception) {
-                Log.w("NEXORA_UPDATE", "Update check failed: ${e.message}")
+                Log.w(
+                    "NEXORA_UPDATE",
+                    "Update check failed: ${e.message}"
+                )
             } finally {
                 connection?.disconnect()
             }
@@ -252,21 +317,29 @@ class MainActivity : Activity() {
             .map { it.toIntOrNull() ?: 0 }
     }
 
-    private fun isNewerVersion(remote: String, local: String): Boolean {
+    private fun isNewerVersion(
+        remote: String,
+        local: String
+    ): Boolean {
         val a = versionParts(remote)
         val b = versionParts(local)
+
         for (i in 0 until maxOf(a.size, b.size)) {
             val x = a.getOrElse(i) { 0 }
             val y = b.getOrElse(i) { 0 }
+
             if (x != y) return x > y
         }
+
         return false
     }
 
     private fun notifyWebUpdateAvailable() {
         val version = pendingUpdateVersion ?: return
         if (!::webView.isInitialized) return
+
         val safeVersion = JSONObject.quote(version)
+
         webView.post {
             webView.evaluateJavascript(
                 "window.onNexoraUpdateAvailable?.($safeVersion)",
@@ -275,7 +348,23 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun setUpdateStatus(status: String, progress: Int) {
+        if (!::webView.isInitialized) return
+
+        val safeStatus = JSONObject.quote(status)
+        val safeProgress = progress.coerceIn(0, 100)
+
+        webView.post {
+            webView.evaluateJavascript(
+                "window.onNexoraUpdateStatus?.(" +
+                    "$safeStatus,$safeProgress)",
+                null
+            )
+        }
+    }
+
     private inner class AndroidBridge {
+
         @JavascriptInterface
         fun onPageReady() {
             mainHandler.post {
@@ -286,12 +375,13 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun downloadUpdate() {
             mainHandler.post {
-                val fileName = pendingUpdateFileName
+                val name = pendingUpdateFileName
                 val url = pendingUpdateUrl
-                if (fileName != null && url != null) {
-                    this@MainActivity.downloadUpdate(fileName, url)
+
+                if (name != null && url != null) {
+                    this@MainActivity.downloadUpdate(name, url)
                 } else {
-                    showMessage("Walang available na update download.")
+                    showMessage("Walang available na update.")
                 }
             }
         }
@@ -299,47 +389,237 @@ class MainActivity : Activity() {
 
     private fun downloadUpdate(fileName: String, url: String) {
         try {
-            val directory = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                ?: throw Exception("Download storage unavailable")
+            if (downloadId != -1L) {
+                showMessage("May kasalukuyang download.")
+                return
+            }
 
-            val apk = File(directory, fileName)
-            if (apk.exists()) apk.delete()
+            if (!url.startsWith("https://github.com/")) {
+                throw Exception("Untrusted download URL")
+            }
+
+            val safeName = File(fileName).name
+
+            if (!safeName.endsWith(".apk", true)) {
+                throw Exception("Invalid APK filename")
+            }
+
+            val directory = getExternalFilesDir(
+                Environment.DIRECTORY_DOWNLOADS
+            ) ?: throw Exception("Download storage unavailable")
+
+            val apk = File(directory, safeName)
+
+            if (apk.exists() && !apk.delete()) {
+                throw Exception("Cannot replace previous APK")
+            }
+
             downloadedApk = apk
 
             val request = DownloadManager.Request(Uri.parse(url))
                 .setTitle("NEXORA Studio Update")
-                .setDescription("Downloading $fileName")
+                .setDescription("Downloading $safeName")
                 .setMimeType("application/vnd.android.package-archive")
                 .setNotificationVisibility(
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                 )
-                .setDestinationUri(Uri.fromFile(apk))
+                .setDestinationInExternalFilesDir(
+                    this,
+                    Environment.DIRECTORY_DOWNLOADS,
+                    safeName
+                )
 
-            val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+            val manager = getSystemService(
+                DOWNLOAD_SERVICE
+            ) as DownloadManager
+
             downloadId = manager.enqueue(request)
 
-            showMessage("Sinimulan na ang APK download.")
+            setUpdateStatus("Downloading update", 0)
+            startDownloadMonitor()
+
         } catch (e: Exception) {
-            showMessage("Hindi masimulan ang download: ${e.message}")
+            downloadId = -1L
+            setUpdateStatus("Download failed", 0)
+            showMessage("Download error: ${e.message}")
         }
     }
 
+    private fun startDownloadMonitor() {
+        stopDownloadMonitor()
+
+        val monitor = object : Runnable {
+            override fun run() {
+                if (downloadId == -1L) return
+
+                try {
+                    val manager = getSystemService(
+                        DOWNLOAD_SERVICE
+                    ) as DownloadManager
+
+                    val cursor = manager.query(
+                        DownloadManager.Query().setFilterById(downloadId)
+                    )
+
+                    cursor.use {
+                        if (it != null && it.moveToFirst()) {
+                            val total = it.getLong(
+                                it.getColumnIndexOrThrow(
+                                    DownloadManager.COLUMN_TOTAL_SIZE_BYTES
+                                )
+                            )
+
+                            val downloaded = it.getLong(
+                                it.getColumnIndexOrThrow(
+                                    DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR
+                                )
+                            )
+
+                            if (total > 0L) {
+                                val progress = (
+                                    downloaded * 100L / total
+                                ).toInt()
+
+                                setUpdateStatus(
+                                    "Downloading update",
+                                    progress
+                                )
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w("NEXORA_UPDATE", "Progress error", e)
+                }
+
+                mainHandler.postDelayed(this, 500)
+            }
+        }
+
+        downloadMonitor = monitor
+        mainHandler.post(monitor)
+    }
+
+    private fun stopDownloadMonitor() {
+        downloadMonitor?.let {
+            mainHandler.removeCallbacks(it)
+        }
+        downloadMonitor = null
+    }
+
+    private fun certificateHashes(info: PackageInfo): Set<String> {
+        val signatures = if (
+            android.os.Build.VERSION.SDK_INT >= 28
+        ) {
+            info.signingInfo?.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        } ?: return emptySet()
+
+        return signatures.map {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(it.toByteArray())
+
+            digest.joinToString("") { byte ->
+                "%02X".format(byte)
+            }
+        }.toSet()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun validateDownloadedApk(file: File): Boolean {
+        if (!file.exists() || file.length() < 100_000L) {
+            showMessage("APK file is missing or incomplete.")
+            return false
+        }
+
+        val flags = if (
+            android.os.Build.VERSION.SDK_INT >= 28
+        ) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+
+        val archiveInfo = packageManager.getPackageArchiveInfo(
+            file.absolutePath,
+            flags
+        )
+
+        if (archiveInfo == null) {
+            showMessage("Invalid APK file.")
+            return false
+        }
+
+        if (archiveInfo.packageName != packageName) {
+            showMessage("APK package ID does not match NEXORA Studio.")
+            return false
+        }
+
+        val installedInfo = packageManager.getPackageInfo(
+            packageName,
+            flags
+        )
+
+        val installedVersion = if (
+            android.os.Build.VERSION.SDK_INT >= 28
+        ) {
+            installedInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            installedInfo.versionCode.toLong()
+        }
+
+        val downloadedVersion = if (
+            android.os.Build.VERSION.SDK_INT >= 28
+        ) {
+            archiveInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            archiveInfo.versionCode.toLong()
+        }
+
+        if (downloadedVersion <= installedVersion) {
+            showMessage("APK version is not newer than installed version.")
+            return false
+        }
+
+        val installedCerts = certificateHashes(installedInfo)
+        val downloadedCerts = certificateHashes(archiveInfo)
+
+        if (installedCerts.isEmpty() ||
+            downloadedCerts.isEmpty() ||
+            installedCerts != downloadedCerts) {
+            showMessage(
+                "Signing certificate mismatch. " +
+                    "The update was blocked to protect your app."
+            )
+            return false
+        }
+
+        return true
+    }
+
     private fun installApk(file: File) {
-        if (!file.exists() || file.length() == 0L) {
-            showMessage("Hindi makita ang na-download na APK.")
+        if (!validateDownloadedApk(file)) {
+            setUpdateStatus("APK validation failed", 0)
+            downloadId = -1L
             return
         }
 
-        if (android.os.Build.VERSION.SDK_INT >= 26 &&
-            !packageManager.canRequestPackageInstalls()) {
+        if (
+            android.os.Build.VERSION.SDK_INT >= 26 &&
+            !packageManager.canRequestPackageInstalls()
+        ) {
+            awaitingInstallPermission = true
+
             AlertDialog.Builder(this)
                 .setTitle("Allow app installation")
                 .setMessage(
-                    "Payagan ang NEXORA Studio na magbukas ng Android installer. " +
-                    "I-enable ang Allow from this source, pagkatapos bumalik sa app."
+                    "Enable Allow from this source for NEXORA Studio. " +
+                        "Return here afterward to continue installation."
                 )
                 .setPositiveButton("Open Settings") { _, _ ->
-                    downloadedApk = file
                     startActivity(
                         Intent(
                             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -347,12 +627,19 @@ class MainActivity : Activity() {
                         )
                     )
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton("Cancel") { _, _ ->
+                    awaitingInstallPermission = false
+                    downloadId = -1L
+                    setUpdateStatus("Installation cancelled", 0)
+                }
                 .show()
+
             return
         }
 
         try {
+            setUpdateStatus("Opening Android installer", 100)
+
             val uri = FileProvider.getUriForFile(
                 this,
                 "$packageName.fileprovider",
@@ -360,18 +647,43 @@ class MainActivity : Activity() {
             )
 
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
+                setDataAndType(
+                    uri,
+                    "application/vnd.android.package-archive"
+                )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
+
             startActivity(intent)
+            downloadId = -1L
+
         } catch (e: Exception) {
-            showMessage("Hindi mabuksan ang Android installer: ${e.message}")
+            downloadId = -1L
+            setUpdateStatus("Installation could not start", 0)
+            showMessage("Installer error: ${e.message}")
         }
     }
 
     override fun onResume() {
         super.onResume()
         hideSystemUI()
+
+        if (awaitingInstallPermission) {
+            awaitingInstallPermission = false
+
+            if (
+                android.os.Build.VERSION.SDK_INT < 26 ||
+                packageManager.canRequestPackageInstalls()
+            ) {
+                downloadedApk?.let { installApk(it) }
+            } else {
+                downloadId = -1L
+                setUpdateStatus(
+                    "Installation permission not granted",
+                    0
+                )
+            }
+        }
     }
 
     private fun showMessage(message: String) {
@@ -391,6 +703,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopDownloadMonitor()
+
         if (receiverRegistered) {
             try {
                 unregisterReceiver(downloadReceiver)
@@ -398,7 +712,10 @@ class MainActivity : Activity() {
             }
         }
 
-        if (::webView.isInitialized) webView.destroy()
+        if (::webView.isInitialized) {
+            webView.destroy()
+        }
+
         super.onDestroy()
     }
 }
