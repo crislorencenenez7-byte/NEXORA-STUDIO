@@ -57,6 +57,11 @@ function App() {
   const viewportRef = useRef<HTMLDivElement>(null)
   const meshMap = useRef<Map<string, THREE.Mesh>>(new Map())
   const transformRef = useRef<TransformControls | null>(null)
+  const playerRef = useRef<THREE.Group | null>(null)
+  const isPlayingRef = useRef(false)
+  const joystickRef = useRef({ x: 0, y: 0 })
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [joystickPosition, setJoystickPosition] = useState({ x: 0, y: 0 })
   const [objects, setObjects] = useState<SceneObject[]>(initialObjects)
   const [selectedId, setSelectedId] = useState('part-1')
   const [logs, setLogs] = useState<string[]>(['NEXORA Studio initialized.', '3D viewport ready.'])
@@ -182,7 +187,8 @@ function App() {
     if (!host) return
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#171d29')
+    scene.background = new THREE.Color('#9bd5f5')
+    scene.fog = new THREE.Fog('#9bd5f5', 85, 180)
 
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 1000)
     camera.position.set(8, 7, 10)
@@ -206,18 +212,33 @@ function App() {
 
     scene.add(new THREE.HemisphereLight(0xffffff, 0x45516b, 2))
 
-    const sun = new THREE.DirectionalLight(0xffffff, 2.5)
-    sun.position.set(5, 10, 7)
+    const sun = new THREE.DirectionalLight(0xffffff, 2.8)
+    sun.position.set(5, 12, 7)
     sun.castShadow = true
     scene.add(sun)
 
-    const grid = new THREE.GridHelper(64, 64, 0x52647c, 0x344052)
-    grid.position.y = -0.505
-    scene.add(grid)
+    // Simple preview character for mobile Play mode.
+    const player = new THREE.Group()
+    const body = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.32, 0.65, 4, 10),
+      new THREE.MeshStandardMaterial({ color: '#2878d0', roughness: 0.7 })
+    )
+    body.position.y = 0.82
+    body.castShadow = true
+    player.add(body)
 
-    const axes = new THREE.AxesHelper(2)
-    axes.position.set(-15.5, 0.012, -15.5)
-    scene.add(axes)
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.23, 20, 16),
+      new THREE.MeshStandardMaterial({ color: '#f0c9a4', roughness: 0.8 })
+    )
+    head.position.y = 1.48
+    head.castShadow = true
+    player.add(head)
+
+    player.position.set(0, 0, 3)
+    player.visible = false
+    scene.add(player)
+    playerRef.current = player
 
     const resize = () => {
       const width = host.clientWidth
@@ -251,8 +272,18 @@ function App() {
     renderer.domElement.addEventListener('pointerdown', onPointerDown)
 
     let frame = 0
+    const clock = new THREE.Clock()
     const animate = () => {
       frame = requestAnimationFrame(animate)
+      const delta = Math.min(clock.getDelta(), 0.05)
+
+      if (player.visible && isPlayingRef.current) {
+        player.position.x += joystickRef.current.x * 5 * delta
+        player.position.z += joystickRef.current.y * 5 * delta
+        player.position.x = THREE.MathUtils.clamp(player.position.x, -15, 15)
+        player.position.z = THREE.MathUtils.clamp(player.position.z, -15, 15)
+      }
+
       controls.update()
       renderer.render(scene, camera)
     }
@@ -269,6 +300,7 @@ function App() {
       transform.detach()
       transform.dispose()
       transformRef.current = null
+      playerRef.current = null
       meshMap.current.forEach(mesh => {
         mesh.geometry.dispose()
         const material = mesh.material
@@ -320,46 +352,6 @@ function App() {
             metalness: obj.id === 'base' ? 0 : 0.1
           })
         )
-
-        // Build 32 x 32 raised studs directly onto the Baseplate.
-        if (obj.id === 'base') {
-          // Compensate for the Baseplate's 32x horizontal scale.
-          // Each stud is 0.44 units wide and 0.12 units tall in world space.
-          const studRadius = 0.22 / 32
-          const studGeometry = new THREE.CylinderGeometry(
-            studRadius, studRadius, 0.24, 16
-          )
-          const studMaterial = new THREE.MeshStandardMaterial({
-            color: '#87919a',
-            roughness: 0.85,
-            metalness: 0
-          })
-
-          const studs = new THREE.InstancedMesh(
-            studGeometry,
-            studMaterial,
-            32 * 32
-          )
-
-          const matrix = new THREE.Matrix4()
-          let index = 0
-
-          for (let x = 0; x < 32; x++) {
-            for (let z = 0; z < 32; z++) {
-              matrix.makeTranslation(
-                (x - 15.5) / 32,
-                0.62,
-                (z - 15.5) / 32
-              )
-              studs.setMatrixAt(index++, matrix)
-            }
-          }
-
-          studs.instanceMatrix.needsUpdate = true
-          studs.castShadow = true
-          studs.receiveShadow = true
-          mesh.add(studs)
-        }
 
         mesh.userData.id = obj.id
         mesh.castShadow = true
@@ -492,7 +484,18 @@ function App() {
           <button onClick={() => setActiveTool('Rotate')} className={activeTool === 'Rotate' ? 'tool active' : 'tool'}><Rotate3D size={16} /> Rotate</button>
           <button onClick={() => setActiveTool('Scale')} className={activeTool === 'Scale' ? 'tool active' : 'tool'}><Maximize size={16} /> Scale</button>
           <div className="ribbon-divider" />
-          <button className="tool" onClick={() => log('Play test mode is not connected yet.')}><Play size={16} /> Play</button>
+          <button
+            className={isPlaying ? 'tool active' : 'tool'}
+            onClick={() => {
+              const next = !isPlaying
+              isPlayingRef.current = next
+              setIsPlaying(next)
+              joystickRef.current = { x: 0, y: 0 }
+              setJoystickPosition({ x: 0, y: 0 })
+              if (playerRef.current) playerRef.current.visible = next
+              log(next ? 'Play mode started. Use the mobile joystick.' : 'Play mode stopped.')
+            }}
+          ><Play size={16} /> {isPlaying ? 'Stop' : 'Play'}</button>
         </div>
       </nav>
 
@@ -524,7 +527,48 @@ function App() {
             </div>
             <div className="viewport" ref={viewportRef}>
               <div className="viewport-label">NEXORA SCENE</div>
-              <div className="viewport-controls">Left click: Select · Drag: Orbit · Scroll: Zoom</div>
+              <div className="viewport-controls">
+                {isPlaying ? 'Joystick: Move character · Stop to edit' : 'Left click: Select · Drag: Orbit · Scroll: Zoom'}
+              </div>
+              {isPlaying && (
+                <div
+                  className="mobile-joystick"
+                  onPointerDown={event => {
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                    const rect = event.currentTarget.getBoundingClientRect()
+                    const x = (event.clientX - rect.left - rect.width / 2) / (rect.width * 0.34)
+                    const y = (event.clientY - rect.top - rect.height / 2) / (rect.height * 0.34)
+                    const length = Math.max(1, Math.hypot(x, y))
+                    const next = { x: x / length, y: y / length }
+                    joystickRef.current = next
+                    setJoystickPosition({ x: next.x * 25, y: next.y * 25 })
+                  }}
+                  onPointerMove={event => {
+                    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+                    const rect = event.currentTarget.getBoundingClientRect()
+                    const x = (event.clientX - rect.left - rect.width / 2) / (rect.width * 0.34)
+                    const y = (event.clientY - rect.top - rect.height / 2) / (rect.height * 0.34)
+                    const length = Math.max(1, Math.hypot(x, y))
+                    const next = { x: x / length, y: y / length }
+                    joystickRef.current = next
+                    setJoystickPosition({ x: next.x * 25, y: next.y * 25 })
+                  }}
+                  onPointerUp={event => {
+                    event.currentTarget.releasePointerCapture(event.pointerId)
+                    joystickRef.current = { x: 0, y: 0 }
+                    setJoystickPosition({ x: 0, y: 0 })
+                  }}
+                  onPointerCancel={() => {
+                    joystickRef.current = { x: 0, y: 0 }
+                    setJoystickPosition({ x: 0, y: 0 })
+                  }}
+                >
+                  <div
+                    className="mobile-joystick-knob"
+                    style={{ transform: `translate(${joystickPosition.x}px, ${joystickPosition.y}px)` }}
+                  />
+                </div>
+              )}
             </div>
             <div className="viewport-footer">
               <span><span className="status-dot" /> Ready</span>
@@ -598,7 +642,7 @@ function App() {
       </section>
 
       <footer className="statusbar">
-        <span><span className="status-dot" /> NEXORA Studio v0.5.0</span>
+        <span><span className="status-dot" /> NEXORA Studio v0.6.0</span>
         <span><Code2 size={13} /> React + Three.js</span>
         <span>Ready</span>
       </footer>

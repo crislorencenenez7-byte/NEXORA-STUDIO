@@ -975,3 +975,75 @@
   cursor: wait;
   transform: none;
 }
+
+
+/* NEXORA Studio v0.6.0 — clean sky viewport and compact workspace */
+.workspace {
+  grid-template-columns: minmax(76px, 14%) minmax(0, 1fr) minmax(104px, 17%);
+  gap: clamp(2px, 0.45vw, 5px);
+  padding: clamp(2px, 0.45vw, 5px);
+}
+
+.output-panel {
+  flex-basis: clamp(48px, 11%, 90px);
+  min-height: 45px;
+}
+
+.topbar {
+  height: clamp(32px, calc(48px * var(--nx-scale)), 50px);
+}
+
+.ribbon-tabs {
+  height: clamp(22px, calc(28px * var(--nx-scale)), 30px);
+}
+
+.ribbon-tools { padding: 3px; }
+
+.panel-heading,
+.viewport-heading {
+  height: clamp(23px, calc(32px * var(--nx-scale)), 34px);
+}
+
+.mobile-joystick {
+  position: absolute;
+  z-index: 5;
+  left: 20px;
+  bottom: 34px;
+  width: 112px;
+  height: 112px;
+  border: 2px solid rgba(255,255,255,0.72);
+  border-radius: 50%;
+  background: rgba(20,45,75,0.28);
+  box-shadow: 0 3px 16px rgba(0,0,0,0.18);
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+
+.mobile-joystick-knob {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(240,248,255,0.88);
+  border: 2px solid rgba(45,100,150,0.8);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .workspace {
+    grid-template-columns: minmax(64px, 13%) minmax(0, 1fr) minmax(92px, 18%);
+  }
+  .mobile-joystick {
+    width: 100px;
+    height: 100px;
+    left: 12px;
+    bottom: 28px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .output-panel { flex-basis: 48px; min-height: 42px; }
+  .mobile-joystick { width: 88px; height: 88px; bottom: 22px; }
+  .mobile-joystick-knob { width: 36px; height: 36px; }
+}
