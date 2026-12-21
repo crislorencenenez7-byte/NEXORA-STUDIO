@@ -6,12 +6,22 @@ import {
   Box, Circle, Cylinder, Trash2, Plus, Search,
   Layers, Settings2, Play, Save, Grid3X3,
   Move3D, Rotate3D, Maximize, Terminal, ChevronDown,
-  MousePointer2, Folder, Eye, Code2
+  MousePointer2, Folder, Eye, Code2, Copy, Pencil,
+  ChevronRight, Undo2, Redo2
 } from 'lucide-react'
 import './App.css'
 import LoadingScreen from './LoadingScreen'
+import StudioSystems from './StudioSystems'
 
 type ObjectType = 'Cube' | 'Sphere' | 'Cylinder'
+
+type ScriptKind = 'Script' | 'LocalScript' | 'ModuleScript'
+type ScriptDocument = {
+  id: string
+  name: string
+  kind: ScriptKind
+  source: string
+}
 
 declare global {
   interface Window {
@@ -26,6 +36,7 @@ type SceneObject = {
   name: string
   type: ObjectType
   position: [number, number, number]
+  rotation: [number, number, number]
   scale: [number, number, number]
   color: string
   parentId: string
@@ -37,6 +48,7 @@ const initialObjects: SceneObject[] = [
     name: 'Baseplate',
     type: 'Cube',
     position: [0, -0.25, 0],
+    rotation: [0, 0, 0],
     scale: [32, 0.5, 32],
     color: '#737b83',
     parentId: 'workspace'
@@ -46,6 +58,7 @@ const initialObjects: SceneObject[] = [
     name: 'Part',
     type: 'Cube',
     position: [0, 0.62, 0],
+    rotation: [0, 0, 0],
     scale: [1, 1, 1],
     color: '#3988d8',
     parentId: 'workspace'
@@ -62,8 +75,141 @@ function App() {
   const joystickRef = useRef({ x: 0, y: 0 })
   const [isPlaying, setIsPlaying] = useState(false)
   const [joystickPosition, setJoystickPosition] = useState({ x: 0, y: 0 })
-  const [objects, setObjects] = useState<SceneObject[]>(initialObjects)
+  const [objects, setObjects] = useState<SceneObject[]>(() => {
+    try {
+      const saved = localStorage.getItem('nexora-project-autosave')
+      const parsed = saved ? JSON.parse(saved) as { objects?: SceneObject[] } : null
+      return Array.isArray(parsed?.objects) ? parsed.objects : initialObjects
+    } catch { return initialObjects }
+  })
+  const objectsRef = useRef<SceneObject[]>(initialObjects)
+  objectsRef.current = objects
+
+  const [scripts, setScripts] = useState<ScriptDocument[]>(() => {
+    try {
+      const saved = localStorage.getItem('nexora-project-autosave')
+      const parsed = saved ? JSON.parse(saved) as { scripts?: ScriptDocument[] } : null
+      return Array.isArray(parsed?.scripts)
+        ? parsed.scripts.filter(item =>
+            item && typeof item.id === 'string' &&
+            typeof item.name === 'string' &&
+            typeof item.source === 'string' &&
+            ['Script', 'LocalScript', 'ModuleScript'].includes(item.kind)
+          )
+        : []
+    } catch { return [] }
+  })
+  const [openScriptTabs, setOpenScriptTabs] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('nexora-project-autosave')
+      const parsed = saved ? JSON.parse(saved) as {
+        scripts?: ScriptDocument[]
+        openScriptTabs?: string[]
+      } : null
+      const validIds = new Set(
+        Array.isArray(parsed?.scripts) ? parsed.scripts.map(item => item.id) : []
+      )
+      return Array.isArray(parsed?.openScriptTabs)
+        ? parsed.openScriptTabs.filter(id => validIds.has(id))
+        : []
+    } catch { return [] }
+  })
+  const [activeScriptId, setActiveScriptId] = useState<string | null>(() => {
+    try {
+      const saved = localStorage.getItem('nexora-project-autosave')
+      const parsed = saved ? JSON.parse(saved) as {
+        scripts?: ScriptDocument[]
+        activeScriptId?: string | null
+      } : null
+      const validIds = new Set(
+        Array.isArray(parsed?.scripts) ? parsed.scripts.map(item => item.id) : []
+      )
+      return parsed?.activeScriptId && validIds.has(parsed.activeScriptId)
+        ? parsed.activeScriptId
+        : null
+    } catch { return null }
+  })
+  const scriptsRef = useRef<ScriptDocument[]>(scripts)
+  scriptsRef.current = scripts
+
+  const historyRef = useRef<SceneObject[][]>([[...initialObjects]])
+  const historyIndexRef = useRef(0)
+  const [, setHistoryRevision] = useState(0)
+
+  const log = useCallback((message: string) => {
+    setLogs(previous => [...previous.slice(-80), message])
+  }, [])
+
+
+  const recordHistory = useCallback((snapshot: SceneObject[]) => {
+    const current = historyRef.current
+    const next = current.slice(0, historyIndexRef.current + 1)
+    next.push(snapshot.map(obj => ({
+      ...obj,
+      position: [...obj.position] as [number, number, number],
+      rotation: [...obj.rotation] as [number, number, number],
+      scale: [...obj.scale] as [number, number, number]
+    })))
+
+    if (next.length > 101) next.shift()
+
+    historyRef.current = next
+    historyIndexRef.current = next.length - 1
+    setHistoryRevision(value => value + 1)
+  }, [])
+
+  const undo = useCallback(() => {
+    if (historyIndexRef.current <= 0) return
+    historyIndexRef.current -= 1
+    const snapshot = historyRef.current[historyIndexRef.current]
+    setObjects(snapshot)
+    setSelectedId(current =>
+      snapshot.some(obj => obj.id === current)
+        ? current
+        : snapshot[0]?.id ?? ''
+    )
+    setSelectedIds(current => {
+      const valid = [...current].filter(id =>
+        snapshot.some(obj => obj.id === id)
+      )
+      return new Set(valid.length ? valid : snapshot[0] ? [snapshot[0].id] : [])
+    })
+    setHistoryRevision(value => value + 1)
+    log('Undo')
+  }, [log])
+
+  const redo = useCallback(() => {
+    if (historyIndexRef.current >= historyRef.current.length - 1) return
+    historyIndexRef.current += 1
+    const snapshot = historyRef.current[historyIndexRef.current]
+    setObjects(snapshot)
+    setSelectedId(current =>
+      snapshot.some(obj => obj.id === current)
+        ? current
+        : snapshot[0]?.id ?? ''
+    )
+    setSelectedIds(current => {
+      const valid = [...current].filter(id =>
+        snapshot.some(obj => obj.id === id)
+      )
+      return new Set(valid.length ? valid : snapshot[0] ? [snapshot[0].id] : [])
+    })
+    setHistoryRevision(value => value + 1)
+    log('Redo')
+  }, [log])
+
+  const canUndo = historyIndexRef.current > 0
+  const canRedo = historyIndexRef.current < historyRef.current.length - 1
+
   const [selectedId, setSelectedId] = useState('part-1')
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(
+    new Set(['part-1'])
+  )
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(
+    new Set(['workspace', 'base', 'part-1'])
+  )
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [renameValue, setRenameValue] = useState('')
   const [logs, setLogs] = useState<string[]>(['NEXORA Studio initialized.', '3D viewport ready.'])
   const [activeTab, setActiveTab] = useState('Home')
   const [activeTool, setActiveTool] = useState('Select')
@@ -91,6 +237,129 @@ function App() {
       delete window.onNexoraUpdateStatus
     }
   }, [])
+
+  const saveProject = useCallback(() => {
+    const payload = {
+      format: 'nexora-project',
+      version: 2,
+      name: 'Untitled Project',
+      objects: objectsRef.current,
+      scripts: scriptsRef.current,
+      openScriptTabs,
+      activeScriptId
+    }
+    try { localStorage.setItem('nexora-project-autosave', JSON.stringify(payload)) } catch { /* storage may be unavailable */ }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url; anchor.download = 'Untitled-Project.nexora'; anchor.click()
+    URL.revokeObjectURL(url)
+    log('Project saved and .nexora file export started.')
+  }, [log, openScriptTabs, activeScriptId])
+
+  const exportProject = useCallback((format: 'nexora' | 'json') => {
+    const payload = {
+      format: 'nexora-project',
+      version: 2,
+      name: 'Untitled Project',
+      objects: objectsRef.current,
+      scripts: scriptsRef.current,
+      openScriptTabs,
+      activeScriptId
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url; anchor.download = format === 'nexora' ? 'NEXORA-Project.nexora' : 'NEXORA-Scene.json'
+    anchor.click(); URL.revokeObjectURL(url)
+    log(`Exported ${format === 'nexora' ? '.nexora project' : 'scene JSON'}.`)
+  }, [log, openScriptTabs, activeScriptId])
+
+  const createScript = useCallback((kind: ScriptKind) => {
+    const id = `script-${Date.now()}-${Math.floor(Math.random() * 10000)}`
+    const name = kind === 'Script'
+      ? 'Script'
+      : kind === 'LocalScript'
+        ? 'LocalScript'
+        : 'ModuleScript'
+    const document: ScriptDocument = {
+      id,
+      name,
+      kind,
+      source: kind === 'ModuleScript'
+        ? '-- NEXORA ModuleScript\\nlocal module = {}\\n\\nreturn module'
+        : `-- NEXORA ${kind}\\nprint("Hello from ${name}!")`
+    }
+
+    setScripts(previous => [...previous, document])
+    setOpenScriptTabs(previous => [...previous, id])
+    setActiveScriptId(id)
+    log(`Created ${kind}: ${name}`)
+  }, [log])
+
+  const openScript = useCallback((id: string) => {
+    setOpenScriptTabs(previous =>
+      previous.includes(id) ? previous : [...previous, id]
+    )
+    setActiveScriptId(id)
+  }, [])
+
+  const closeScriptTab = useCallback((id: string) => {
+    setOpenScriptTabs(previous => {
+      const next = previous.filter(tabId => tabId !== id)
+      if (activeScriptId === id) {
+        const oldIndex = previous.indexOf(id)
+        const nextActive = next[Math.max(0, oldIndex - 1)] ?? next[0] ?? null
+        setActiveScriptId(nextActive)
+      }
+      return next
+    })
+  }, [activeScriptId])
+
+  const renameScript = useCallback((id: string) => {
+    const current = scriptsRef.current.find(item => item.id === id)
+    if (!current) return
+    const nextName = window.prompt('Rename script:', current.name)
+    if (!nextName?.trim()) return
+    setScripts(previous => previous.map(item =>
+      item.id === id ? { ...item, name: nextName.trim() } : item
+    ))
+  }, [])
+
+  const updateScriptSource = useCallback((id: string, value: string) => {
+    setScripts(previous => previous.map(item =>
+      item.id === id ? { ...item, source: value } : item
+    ))
+  }, [])
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('nexora-project-autosave')
+      const previous = saved
+        ? JSON.parse(saved) as Record<string, unknown>
+        : {}
+      localStorage.setItem('nexora-project-autosave', JSON.stringify({
+        ...previous,
+        format: 'nexora-project',
+        version: 2,
+        objects,
+        scripts,
+        openScriptTabs,
+        activeScriptId
+      }))
+    } catch {
+      // Local storage may be unavailable or full.
+    }
+  }, [objects, scripts, openScriptTabs, activeScriptId])
+
+  const activeScript = scripts.find(item => item.id === activeScriptId) ?? null
+
+  const updateSelectedColor = useCallback((color: string) => {
+    const next = objectsRef.current.map(obj => obj.id === selectedId ? { ...obj, color } : obj)
+    setObjects(next); recordHistory(next)
+    const target = objectsRef.current.find(obj => obj.id === selectedId)
+    log(`Updated ${target?.name ?? 'object'} material color.`)
+  }, [selectedId, recordHistory, log])
 
   const startUpdate = () => {
     if (window.NexoraAndroid?.downloadUpdate) {
@@ -129,9 +398,72 @@ function App() {
 
   const selected = objects.find(obj => obj.id === selectedId)
 
-  const log = useCallback((message: string) => {
-    setLogs(previous => [...previous.slice(-80), message])
+  const selectObject = useCallback((id: string, multi = false) => {
+    setSelectedId(id)
+    setSelectedIds(previous => {
+      if (!multi) return new Set([id])
+      const next = new Set(previous)
+      if (next.has(id)) {
+        next.delete(id)
+        if (next.size === 0) next.add(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
   }, [])
+
+  const toggleExpanded = useCallback((id: string) => {
+    setExpandedIds(previous => {
+      const next = new Set(previous)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
+  const beginRename = useCallback((obj: SceneObject) => {
+    setEditingId(obj.id)
+    setRenameValue(obj.name)
+  }, [])
+
+  const commitRename = useCallback(() => {
+    if (!editingId) return
+    const name = renameValue.trim()
+    if (name) {
+      const current = objectsRef.current
+      if (current.find(obj => obj.id === editingId)?.name !== name) {
+        const next = current.map(obj => obj.id === editingId ? { ...obj, name } : obj)
+        setObjects(next)
+        recordHistory(next)
+      }
+      log(`Renamed object to ${name}`)
+    }
+    setEditingId(null)
+  }, [editingId, renameValue, log, recordHistory])
+
+  const duplicateSelected = useCallback(() => {
+    const source = objects.find(obj => obj.id === selectedId)
+    if (!source) return
+    const id = `object-${Date.now()}-${Math.floor(Math.random() * 1000)}`
+    const copy = {
+      ...source,
+      id,
+      name: `${source.name} Copy`,
+      position: [
+        source.position[0] + 1.5,
+        source.position[1],
+        source.position[2]
+      ] as [number, number, number]
+    }
+    const next = [...objectsRef.current, copy]
+    setObjects(next)
+    recordHistory(next)
+    setSelectedId(id)
+    setSelectedIds(new Set([id]))
+    setExpandedIds(previous => new Set([...previous, source.parentId]))
+    log(`Duplicated ${source.name}`)
+  }, [objects, selectedId, log, recordHistory])
 
   const addObject = useCallback((type: ObjectType, parentId = 'workspace') => {
     const id = `object-${Date.now()}-${Math.floor(Math.random() * 1000)}`
@@ -145,42 +477,95 @@ function App() {
       name: type === 'Cube' ? 'Part' : `${type}${count}`,
       type,
       position,
+      rotation: [0, 0, 0],
       scale: [1, 1, 1],
       color: '#3988d8',
       parentId
     }
-    setObjects(previous => [...previous, newObject])
+    const next = [...objectsRef.current, newObject]
+    setObjects(next)
+    recordHistory(next)
     setSelectedId(id)
+    setSelectedIds(new Set([id]))
+    setExpandedIds(previous => new Set([...previous, parentId]))
     log(`Inserted ${newObject.name}`)
-  }, [objects, log])
+  }, [objects, log, recordHistory])
 
   const deleteSelected = useCallback(() => {
-    if (!selected) return
-    if (selected.name === 'Baseplate') {
-      log('Baseplate cannot be deleted in this prototype.')
+    const deletable = objects.filter(obj =>
+      selectedIds.has(obj.id) && obj.id !== 'base'
+    )
+    if (!deletable.length) {
+      log('Baseplate cannot be deleted.')
       return
     }
-    setObjects(previous => previous
-      .filter(obj => obj.id !== selectedId)
-      .map(obj => obj.parentId === selectedId
-        ? { ...obj, parentId: selected.parentId }
-        : obj))
-    log(`Deleted ${selected.name}`)
-    setSelectedId('base')
-  }, [selected, selectedId, log])
+
+    const ids = new Set(deletable.map(obj => obj.id))
+    const next = objectsRef.current
+      .filter(obj => !ids.has(obj.id))
+      .map(obj => ids.has(obj.parentId) ? { ...obj, parentId: 'workspace' } : obj)
+    setObjects(next)
+    recordHistory(next)
+
+    const remaining = objects.find(obj => !ids.has(obj.id))
+    const nextId = remaining?.id ?? ''
+    setSelectedId(nextId)
+    setSelectedIds(nextId ? new Set([nextId]) : new Set())
+    log(`Deleted ${deletable.length} object(s)`)
+  }, [objects, selectedIds, log, recordHistory])
 
   const updateSelected = useCallback((
-    field: 'position' | 'scale',
+    field: 'position' | 'rotation' | 'scale',
     axis: number,
     value: number
   ) => {
-    setObjects(previous => previous.map(obj => {
+    const next = objectsRef.current.map(obj => {
       if (obj.id !== selectedId) return obj
-      const next = [...obj[field]] as [number, number, number]
-      next[axis] = value
-      return { ...obj, [field]: next }
-    }))
-  }, [selectedId])
+      const values = [...obj[field]] as [number, number, number]
+      values[axis] = value
+      return { ...obj, [field]: values }
+    })
+    setObjects(next)
+    recordHistory(next)
+  }, [selectedId, recordHistory])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const tag = target?.tagName
+      const isTyping =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable
+
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !isTyping) {
+        const key = event.key.toLowerCase()
+        if (key === 'z') {
+          event.preventDefault()
+          if (event.shiftKey) redo()
+          else undo()
+          return
+        }
+        if (key === 'y') {
+          event.preventDefault()
+          redo()
+          return
+        }
+      }
+
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      if (isTyping) return
+
+      const keys: Record<string, string> = {
+        q: 'Select', w: 'Move', e: 'Rotate', r: 'Scale'
+      }
+      const tool = keys[event.key.toLowerCase()]
+      if (tool) setActiveTool(tool)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [undo, redo])
 
   useEffect(() => {
     const host = viewportRef.current
@@ -207,7 +592,55 @@ function App() {
     scene.add(transform.getHelper())
     transform.addEventListener('dragging-changed', event => {
       controls.enabled = !event.value
+
+      if (event.value) {
+        recordHistory(objectsRef.current)
+        return
+      }
+
+      const target = transform.object
+      const id = target?.userData.id as string | undefined
+      if (!target || !id) return
+
+      const position: [number, number, number] = [
+        target.position.x, target.position.y, target.position.z
+      ]
+      const rotation: [number, number, number] = [
+        target.rotation.x, target.rotation.y, target.rotation.z
+      ]
+      const scale: [number, number, number] = [
+        target.scale.x, target.scale.y, target.scale.z
+      ]
+
+      const finalSnapshot = objectsRef.current.map(obj =>
+        obj.id === id ? { ...obj, position, rotation, scale } : obj
+      )
+
+      setObjects(finalSnapshot)
+      recordHistory(finalSnapshot)
     })
+
+    const onTransformChange = () => {
+      const target = transform.object
+      if (!target) return
+      const id = target.userData.id as string | undefined
+      if (!id) return
+
+      const position: [number, number, number] = [
+        target.position.x, target.position.y, target.position.z
+      ]
+      const rotation: [number, number, number] = [
+        target.rotation.x, target.rotation.y, target.rotation.z
+      ]
+      const scale: [number, number, number] = [
+        target.scale.x, target.scale.y, target.scale.z
+      ]
+
+      setObjects(previous => previous.map(obj =>
+        obj.id === id ? { ...obj, position, rotation, scale } : obj
+      ))
+    }
+    transform.addEventListener('objectChange', onTransformChange)
     transformRef.current = transform
 
     scene.add(new THREE.HemisphereLight(0xffffff, 0x45516b, 2))
@@ -265,7 +698,7 @@ function App() {
       const hits = raycaster.intersectObjects([...meshMap.current.values()])
       if (hits.length) {
         const id = hits[0].object.userData.id as string
-        if (id) setSelectedId(id)
+        if (id) selectObject(id)
       }
     }
 
@@ -297,6 +730,7 @@ function App() {
       observer.disconnect()
       renderer.domElement.removeEventListener('pointerdown', onPointerDown)
       controls.dispose()
+      transform.removeEventListener('objectChange', onTransformChange)
       transform.detach()
       transform.dispose()
       transformRef.current = null
@@ -311,7 +745,7 @@ function App() {
       renderer.dispose()
       renderer.domElement.remove()
     }
-  }, [showLoading])
+  }, [showLoading, selectObject, recordHistory])
 
   useEffect(() => {
     const host = viewportRef.current as (HTMLDivElement & {
@@ -361,9 +795,11 @@ function App() {
       }
 
       mesh.position.set(...obj.position)
+      mesh.rotation.set(...obj.rotation)
       mesh.scale.set(...obj.scale)
 
       const material = mesh.material as THREE.MeshStandardMaterial
+      material.color.set(obj.color)
       material.emissive.set(obj.id === selectedId ? '#173b62' : '#000000')
     })
 
@@ -391,22 +827,76 @@ function App() {
   const renderTree = (parentId: string, depth = 0): React.JSX.Element[] =>
     visibleObjects
       .filter(obj => obj.parentId === parentId)
-      .map(obj => (
-        <div className="tree-node" key={obj.id}>
-          <div className="tree-node-row">
-            <button
-              className={selectedId === obj.id ? 'tree-item selected' : 'tree-item'}
-              style={{ paddingLeft: `${12 + depth * 14}px` }}
-              onClick={() => setSelectedId(obj.id)}
-            >
-              {obj.type === 'Sphere' ? <Circle size={14} /> : obj.type === 'Cylinder' ? <Cylinder size={14} /> : <Box size={14} />}
-              <span>{obj.name}</span>
-            </button>
-            <button className="tree-add" title={`Add child to ${obj.name}`} onClick={() => addObject('Cube', obj.id)}><Plus size={13} /></button>
+      .map(obj => {
+        const hasChildren = objects.some(child => child.parentId === obj.id)
+        const expanded = expandedIds.has(obj.id)
+        const isSelected = selectedIds.has(obj.id)
+        return (
+          <div className="tree-node" key={obj.id}>
+            <div className="tree-node-row">
+              <button
+                className="tree-chevron"
+                title={expanded ? 'Collapse' : 'Expand'}
+                onClick={() => toggleExpanded(obj.id)}
+              >
+                {hasChildren
+                  ? expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />
+                  : <span className="tree-chevron-spacer" />}
+              </button>
+              {editingId === obj.id ? (
+                <input
+                  className="tree-rename-input"
+                  autoFocus
+                  value={renameValue}
+                  onChange={event => setRenameValue(event.target.value)}
+                  onBlur={commitRename}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter') commitRename()
+                    if (event.key === 'Escape') setEditingId(null)
+                  }}
+                />
+              ) : (
+                <button
+                  className={isSelected ? 'tree-item selected' : 'tree-item'}
+                  style={{ paddingLeft: `${Math.max(2, depth * 8)}px` }}
+                  onClick={event => selectObject(
+                    obj.id,
+                    event.ctrlKey || event.metaKey
+                  )}
+                  onDoubleClick={() => beginRename(obj)}
+                  title="Click to select · Double-click to rename · Ctrl-click for multi-select"
+                >
+                  {obj.type === 'Sphere'
+                    ? <Circle size={14} />
+                    : obj.type === 'Cylinder'
+                      ? <Cylinder size={14} />
+                      : <Box size={14} />}
+                  <span>{obj.name}</span>
+                </button>
+              )}
+              <button className="tree-action" title="Rename" onClick={() => beginRename(obj)}><Pencil size={12} /></button>
+              <button className="tree-action" title="Duplicate" onClick={() => {
+                selectObject(obj.id)
+                setTimeout(() => {
+                  const id = `object-${Date.now()}-${Math.floor(Math.random() * 1000)}`
+                  const copy = {
+                    ...obj,
+                    id,
+                    name: `${obj.name} Copy`,
+                    position: [obj.position[0] + 1.5, obj.position[1], obj.position[2]] as [number, number, number]
+                  }
+                  recordHistory(objectsRef.current)
+                  setObjects(previous => [...previous, copy])
+                  selectObject(id)
+                  log(`Duplicated ${obj.name}`)
+                }, 0)
+              }}><Copy size={12} /></button>
+              <button className="tree-add" title={`Add child to ${obj.name}`} onClick={() => addObject('Cube', obj.id)}><Plus size={13} /></button>
+            </div>
+            {expanded && renderTree(obj.id, depth + 1)}
           </div>
-          {renderTree(obj.id, depth + 1)}
-        </div>
-      ))
+        )
+      })
 
   return (
     <main className="studio" ref={studioRef}>
@@ -463,14 +953,14 @@ function App() {
         </div>
 
         <div className="top-actions">
-          <button className="icon-button" title="Save project" onClick={() => log('Project save is not connected yet.')}><Save size={17} /></button>
-          <button className="publish-button" onClick={() => log('Publishing is not available yet.')}>Publish</button>
+          <button className="icon-button" title="Save project" onClick={saveProject}><Save size={17} /></button>
+          <button className="publish-button" onClick={() => setActiveTab('Export')}>Export / Publish</button>
         </div>
       </header>
 
       <nav className="ribbon">
         <div className="ribbon-tabs">
-          {['Home', 'Model', 'Avatar', 'Test', 'View', 'Plugins'].map(tab => (
+          {['Home', 'Model', 'Assets', 'Terrain', 'Script', 'Test', 'Animation', 'Audio', 'AI', 'Visual', 'Export'].map(tab => (
             <button
               key={tab}
               className={activeTab === tab ? 'ribbon-tab active' : 'ribbon-tab'}
@@ -479,10 +969,23 @@ function App() {
           ))}
         </div>
         <div className="ribbon-tools">
-          <button onClick={() => setActiveTool('Select')} className={activeTool === 'Select' ? 'tool active' : 'tool'}><MousePointer2 size={16} /> Select</button>
-          <button onClick={() => setActiveTool('Move')} className={activeTool === 'Move' ? 'tool active' : 'tool'}><Move3D size={16} /> Move</button>
-          <button onClick={() => setActiveTool('Rotate')} className={activeTool === 'Rotate' ? 'tool active' : 'tool'}><Rotate3D size={16} /> Rotate</button>
-          <button onClick={() => setActiveTool('Scale')} className={activeTool === 'Scale' ? 'tool active' : 'tool'}><Maximize size={16} /> Scale</button>
+          <button
+            className="tool history-tool"
+            title="Undo (Ctrl+Z)"
+            disabled={!canUndo}
+            onClick={undo}
+          ><Undo2 size={16} /> Undo</button>
+          <button
+            className="tool history-tool"
+            title="Redo (Ctrl+Y)"
+            disabled={!canRedo}
+            onClick={redo}
+          ><Redo2 size={16} /> Redo</button>
+          <div className="ribbon-divider" />
+          <button title="Select (Q)" onClick={() => setActiveTool('Select')} className={activeTool === 'Select' ? 'tool active' : 'tool'}><MousePointer2 size={16} /> Select <kbd>Q</kbd></button>
+          <button title="Move (W)" onClick={() => setActiveTool('Move')} className={activeTool === 'Move' ? 'tool active' : 'tool'}><Move3D size={16} /> Move <kbd>W</kbd></button>
+          <button title="Rotate (E)" onClick={() => setActiveTool('Rotate')} className={activeTool === 'Rotate' ? 'tool active' : 'tool'}><Rotate3D size={16} /> Rotate <kbd>E</kbd></button>
+          <button title="Scale (R)" onClick={() => setActiveTool('Scale')} className={activeTool === 'Scale' ? 'tool active' : 'tool'}><Maximize size={16} /> Scale <kbd>R</kbd></button>
           <div className="ribbon-divider" />
           <button
             className={isPlaying ? 'tool active' : 'tool'}
@@ -509,14 +1012,18 @@ function App() {
             <Search size={14} />
             <input placeholder="Search objects..." value={search} onChange={e => setSearch(e.target.value)} />
           </div>
-          <div className="toolbox-section">ASSET LIBRARY</div>
-          <div className="toolbox-hint"><Folder size={16} /><span>Workspace Objects</span><small>{objects.length}</small></div>
-          <div className="toolbox-empty">
-            <Layers size={25} />
-            <b>Scene Explorer</b>
-            <span>Add and organize objects using the Explorer panel.</span>
-          </div>
-          <div className="toolbox-footer">NEXORA ASSET LIBRARY<br /><span>Scene hierarchy workspace</span></div>
+          <div className="toolbox-section">{activeTab === 'Home' || activeTab === 'Model' ? 'ASSET LIBRARY' : activeTab.toUpperCase()}</div>
+          <StudioSystems
+            tab={activeTab}
+            objects={objects}
+            selected={selected}
+            onAdd={type => addObject(type)}
+            onColor={updateSelectedColor}
+            onLog={log}
+            onSave={saveProject}
+            onExport={exportProject}
+          />
+          <div className="toolbox-footer">NEXORA STUDIO<br /><span>Integrated creation workspace</span></div>
         </aside>
 
         <section className="center-column">
@@ -577,6 +1084,100 @@ function App() {
             </div>
           </div>
 
+          <section className="script-editor-panel panel">
+            <div className="script-editor-heading">
+              <span><Code2 size={14} /> SCRIPT EDITOR</span>
+              <span className="script-editor-status">
+                {activeScript ? activeScript.kind : 'No script open'}
+              </span>
+            </div>
+
+            {openScriptTabs.length > 0 && (
+              <div className="script-tabs">
+                {openScriptTabs.map(id => {
+                  const script = scripts.find(item => item.id === id)
+                  if (!script) return null
+                  return (
+                    <div
+                      className={activeScriptId === id ? 'script-tab active' : 'script-tab'}
+                      key={id}
+                    >
+                      <button onClick={() => setActiveScriptId(id)}>
+                        <Code2 size={12} />
+                        <span>{script.name}</span>
+                      </button>
+                      <button
+                        className="script-tab-close"
+                        title="Close tab (does not delete script)"
+                        onClick={() => closeScriptTab(id)}
+                      >×</button>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            {activeScript ? (
+              <div className="script-editor-body">
+                <div className="script-line-numbers" aria-hidden="true">
+                  {activeScript.source.split('\n').map((_, index) => (
+                    <span key={index}>{index + 1}</span>
+                  ))}
+                </div>
+                <textarea
+                  className="script-code-input"
+                  aria-label={`${activeScript.name} source code`}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  value={activeScript.source}
+                  onChange={event => updateScriptSource(activeScript.id, event.target.value)}
+                  onKeyDown={event => {
+                    if (event.key === 'Tab') {
+                      event.preventDefault()
+                      const target = event.currentTarget
+                      const start = target.selectionStart
+                      const end = target.selectionEnd
+                      const value = target.value
+                      updateScriptSource(
+                        activeScript.id,
+                        value.slice(0, start) + '  ' + value.slice(end)
+                      )
+                      requestAnimationFrame(() => {
+                        target.selectionStart = target.selectionEnd = start + 2
+                      })
+                    }
+                    if (event.key === 'Enter') {
+                      const target = event.currentTarget
+                      const start = target.selectionStart
+                      const lineStart = target.value.lastIndexOf('\n', start - 1) + 1
+                      const indent = target.value.slice(lineStart, start).match(/^\s*/)?.[0] ?? ''
+                      if (indent) {
+                        event.preventDefault()
+                        const value = target.value
+                        updateScriptSource(
+                          activeScript.id,
+                          value.slice(0, start) + '\n' + indent + value.slice(target.selectionEnd)
+                        )
+                        requestAnimationFrame(() => {
+                          target.selectionStart = target.selectionEnd = start + 1 + indent.length
+                        })
+                      }
+                    }
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="script-editor-empty">
+                Select a script in Explorer or create a new Script, LocalScript, or ModuleScript.
+              </div>
+            )}
+            <div className="script-editor-footer">
+              <span>{activeScript ? `${activeScript.source.split('\n').length} lines` : 'Ready'}</span>
+              <span>Luau · Local editing</span>
+            </div>
+          </section>
+
           <div className="output-panel panel">
             <div className="panel-heading">
               <span><Terminal size={15} /> OUTPUT</span>
@@ -600,10 +1201,40 @@ function App() {
             </div>
             <div className="explorer-tree">
               <div className="tree-root">
-                <span><ChevronDown size={14} /><Folder size={15} /> Workspace</span>
+                <span>
+                  <button className="tree-chevron" onClick={() => toggleExpanded('workspace')} title="Toggle Workspace">
+                    {expandedIds.has('workspace') ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </button>
+                  <Folder size={15} /> Workspace
+                </span>
                 <button className="tree-add" title="Add Part to Workspace" onClick={() => addObject('Cube', 'workspace')}><Plus size={14} /></button>
               </div>
-              {renderTree('workspace')}
+              {expandedIds.has('workspace') && renderTree('workspace')}
+              <div className="script-explorer-heading">
+                <span><Code2 size={13} /> SCRIPTS</span>
+                <div>
+                  <button title="Add Script" onClick={() => createScript('Script')}>S</button>
+                  <button title="Add LocalScript" onClick={() => createScript('LocalScript')}>L</button>
+                  <button title="Add ModuleScript" onClick={() => createScript('ModuleScript')}>M</button>
+                </div>
+              </div>
+              <div className="script-explorer-list">
+                {scripts.map(script => (
+                  <button
+                    key={script.id}
+                    onClick={() => openScript(script.id)}
+                    onDoubleClick={() => renameScript(script.id)}
+                    title="Click to open · Double-click to rename"
+                  >
+                    <Code2 size={13} /> {script.name}
+                  </button>
+                ))}
+              </div>
+              <div className="explorer-actions">
+                <button onClick={duplicateSelected} disabled={!selected}> <Copy size={12} /> Duplicate</button>
+                <button onClick={() => selected && beginRename(selected)} disabled={!selected}><Pencil size={12} /> Rename</button>
+                <button onClick={deleteSelected} disabled={!selectedIds.size}><Trash2 size={12} /> Delete</button>
+              </div>
             </div>
           </section>
 
@@ -624,6 +1255,18 @@ function App() {
                     <label className="property-row" key={`p-${axis}`}>
                       <span>{axis}</span>
                       <input type="number" step="0.1" value={selected.position[index]} onChange={e => updateSelected('position', index, Number(e.target.value))} />
+                    </label>
+                  ))}
+                  <div className="property-label">Rotation (degrees)</div>
+                  {(['X', 'Y', 'Z'] as const).map((axis, index) => (
+                    <label className="property-row" key={`r-${axis}`}>
+                      <span>{axis}</span>
+                      <input
+                        type="number"
+                        step="1"
+                        value={Number(THREE.MathUtils.radToDeg(selected.rotation[index]).toFixed(1))}
+                        onChange={e => updateSelected('rotation', index, THREE.MathUtils.degToRad(Number(e.target.value)))}
+                      />
                     </label>
                   ))}
                   <div className="property-label">Scale</div>

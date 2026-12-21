@@ -2,6 +2,13 @@ cmake_minimum_required(VERSION 3.18)
 
 project(NEXORA_STUDIO VERSION 0.2.0 LANGUAGES CXX)
 
+add_subdirectory(engine/scene)
+
+option(NEXORA_ENABLE_LUAU "Build the native Luau scripting runtime" OFF)
+if(NEXORA_ENABLE_LUAU)
+    add_subdirectory(engine/luau)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -35,6 +42,7 @@ target_compile_definitions(nexora-studio PRIVATE
 )
 
 target_link_libraries(nexora-studio PRIVATE
+    nexora_scene
     PkgConfig::SDL2
     ${GLES_LIBRARY}
 )
