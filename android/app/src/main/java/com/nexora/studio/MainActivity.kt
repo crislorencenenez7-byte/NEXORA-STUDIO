@@ -52,6 +52,7 @@ class MainActivity : Activity() {
     private var pendingUpdateUrl: String? = null
 
     private var downloadMonitor: Runnable? = null
+    private var lastUpdateCheckAt = 0L
 
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -224,6 +225,7 @@ class MainActivity : Activity() {
     }
 
     private fun checkForUpdates() {
+        lastUpdateCheckAt = System.currentTimeMillis()
         Thread {
             var connection: HttpURLConnection? = null
 
@@ -667,6 +669,11 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideSystemUI()
+
+        // Retry update checks when returning to the app.
+        if (System.currentTimeMillis() - lastUpdateCheckAt >= 5 * 60 * 1000L) {
+            checkForUpdates()
+        }
 
         if (awaitingInstallPermission) {
             awaitingInstallPermission = false
