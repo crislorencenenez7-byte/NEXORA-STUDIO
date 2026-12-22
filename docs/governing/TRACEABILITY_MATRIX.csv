@@ -1,0 +1,24 @@
+ID,SOURCE_SECTION,REQUIRED_COVERAGE,ACCEPTANCE_EVIDENCE,STATUS,REPOSITORY_MODULE,TEST_ID,PLATFORM,NOTES
+01,Studio interface and window system,"Ribbon, menus, dockable panels, context menus",Panel layout and command routing tests,NOT STARTED,,,Android + Desktop where applicable,
+02,Explorer and the DataModel,Instance hierarchy and selection,Hierarchy integrity and synchronization tests,PARTIAL,engine/scene; src/main.cpp,nexora_datamodel_smoke,Headless Linux tests verified; Termux/Android not yet run,"Native C++ verified; React UI remains a separate data store, so cross-UI synchronization is not complete."
+03,Properties,Class-aware property inspection/editing,Typed validation and mutation tests,PARTIAL,engine/scene; src/main.cpp,nexora_datamodel_smoke,Headless Linux tests verified; Termux/Android not yet run,Typed native property validation and native Properties mutation verified; complete class metadata and React synchronization remain.
+04,3D viewport and spatial mathematics,"Camera, picking, transforms, snapping, pivots",Raycast and transform tests,NOT STARTED,,,Android + Desktop where applicable,
+05,Luau and scripting execution model,"Real Luau, script classes, contexts, scheduling",Script type/location/RunContext tests,PARTIAL,engine/luau,nexora_luau_smoke,Headless Linux tests verified; Termux/Android not yet run,"Real Luau VM + tested Instance/service subset; RunContext scheduling, script placement eligibility and separate server/client execution are not implemented."
+06,Script Editor and debugging,"Editor, diagnostics, debugger, Output",Source mapping and error-routing tests,NOT STARTED,,,Android + Desktop where applicable,
+07,DataModel services,Service registry and responsibilities,Service lookup and lifecycle tests,PARTIAL,engine/scene; engine/luau,nexora_datamodel_smoke;nexora_luau_smoke,Headless Linux tests verified; Termux/Android not yet run,Canonical service registry and GetService verified; individual service behavior is not complete.
+08,Physics,"Assemblies, constraints, collision, raycasts",Physics integration tests,NOT STARTED,,,Android + Desktop where applicable,
+09,Rendering and visual effects,"Geometry, materials, lighting, camera effects",Renderer and performance tests,NOT STARTED,,,Android + Desktop where applicable,
+10,Terrain Editor,Terrain authoring and runtime,"Terrain edit, collision, serialization tests",NOT STARTED,,,Android + Desktop where applicable,
+11,Character and animation systems,"Rigs, Humanoid, Animator, keyframes",Rig and playback tests,NOT STARTED,,,Android + Desktop where applicable,
+12,User interface (GUI) system,"GUI hierarchy, layout, interaction",Responsive layout and input tests,NOT STARTED,,,Android + Desktop where applicable,
+13,Audio,Sound and modern audio systems,"Playback, spatial and permissions tests",NOT STARTED,,,Android + Desktop where applicable,
+14,"Toolbox, Creator Store, and Asset Manager","Asset search, import, management",Import and asset-reference tests,NOT STARTED,,,Android + Desktop where applicable,
+15,"Networking, replication, and security","Server/client, remotes, replication",Authority and invalid-payload tests,NOT STARTED,,,Android + Desktop where applicable,
+16,Testing and performance diagnostics,"Test sessions, simulation, profiling",Repeatable test and profiling evidence,NOT STARTED,,,Android + Desktop where applicable,
+17,Plugins and extensions,"Plugin API, widgets, permissions",Plugin lifecycle and permission tests,NOT STARTED,,,Android + Desktop where applicable,
+18,"Project, save, publish, and collaboration management","Save/publish, versions, places","Round-trip, recovery and restore tests",PARTIAL,engine/scene,nexora_datamodel_smoke,Headless Linux tests verified; Termux/Android not yet run,"Native DataModel serialization round-trip verified; not integrated with React .nexora project save, version history or collaboration."
+19,High-level technical architecture,Integrated editor/DataModel/runtime,Single-source-of-truth integration tests,PARTIAL,engine/scene; engine/luau; src/main.cpp,nexora_datamodel_smoke;nexora_luau_smoke,Headless Linux tests verified; Termux/Android not yet run,Native model is shared by native editor and Luau host; React/Three.js remains independent and Android bridge is not integrated.
+20,End-to-end workflows,"Create, author, script, test, debug, publish",Workflow acceptance tests,NOT STARTED,,,Android + Desktop where applicable,
+21,Master feature inventory,Complete feature coverage and dependencies,Every feature mapped to code and tests,NOT STARTED,,,Android + Desktop where applicable,
+22,Alphabetical technical glossary,Consistent terms and definitions,Terminology review,NOT STARTED,,,Android + Desktop where applicable,
+23,Official references,Source and API verification,Version-sensitive source audit,NOT STARTED,,,Android + Desktop where applicable,

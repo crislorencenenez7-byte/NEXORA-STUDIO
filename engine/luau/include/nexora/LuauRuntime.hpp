@@ -42,6 +42,16 @@ private:
     static int objectFindFirstChildThunk(lua_State* state);
     static int objectIsAThunk(lua_State* state);
     static int objectEqualThunk(lua_State* state);
+    static int objectGetAttributeThunk(lua_State* state);
+    static int objectSetAttributeThunk(lua_State* state);
+    static int objectGetAttributesThunk(lua_State* state);
+    static int objectAddTagThunk(lua_State* state);
+    static int objectRemoveTagThunk(lua_State* state);
+    static int objectHasTagThunk(lua_State* state);
+    static int objectGetTagsThunk(lua_State* state);
+    static int objectGetDescendantsThunk(lua_State* state);
+    static int objectGetFullNameThunk(lua_State* state);
+    static int objectDestroyThunk(lua_State* state);
 
     void write(std::string_view message) const;
     void registerEngineApi();

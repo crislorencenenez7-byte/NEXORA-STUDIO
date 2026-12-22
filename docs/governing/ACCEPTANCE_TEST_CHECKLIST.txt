@@ -1,0 +1,74 @@
+NEXORA STUDIO — ACCEPTANCE TEST CHECKLIST
+=========================================
+
+DATAMODEL
+[ ] Stable unique Instance IDs survive save/load.
+[ ] Parent/child relationships cannot form cycles.
+[ ] Reparenting updates old and new parent collections.
+[ ] Deletion handles descendants and references safely.
+[ ] Class metadata validates property types.
+[ ] Attributes and tags survive serialization.
+[ ] Service lookup returns canonical service objects.
+[ ] Mutations emit correct change notifications.
+[ ] Invalid property values are rejected.
+
+EDITOR
+[ ] Explorer displays the authoritative DataModel.
+[ ] Properties reads and edits the selected Instance.
+[ ] Viewport selection maps to the same Instance ID.
+[ ] Rename, duplicate, delete, reparent and grouping mutate DataModel.
+[ ] Undo/redo restores hierarchy and properties.
+[ ] No independent UI scene store can diverge from engine state.
+
+VIEWPORT
+[ ] Orbit, pan, zoom and focus work.
+[ ] Raycast selection selects expected objects.
+[ ] Move, Rotate and Scale update DataModel transforms.
+[ ] World/local modes behave consistently.
+[ ] Snapping works for supported transform axes.
+[ ] Selection bounds track current selection.
+[ ] Resizing and aspect-ratio changes preserve interaction.
+
+LUAU
+[ ] Actual Luau VM is linked in intended build configuration.
+[ ] Script source belongs to corresponding script Instance.
+[ ] Script, LocalScript and ModuleScript are distinguished.
+[ ] Eligibility respects parent and RunContext.
+[ ] Module loading and caching behave correctly.
+[ ] Errors include script identity and source location.
+[ ] print and warn appear in Output.
+[ ] Luau APIs operate on authoritative DataModel.
+[ ] Server/client API contexts are isolated.
+
+RUNTIME
+[ ] Physics collision and constraints pass repeatable tests.
+[ ] Raycasts return correct hit/miss results.
+[ ] Rendering reflects DataModel geometry and property changes.
+[ ] Lighting/material edits update viewport.
+[ ] Character and animation workflows pass supported tests.
+[ ] GUI adapts to multiple aspect ratios.
+[ ] Audio playback/spatial behavior passes supported tests.
+[ ] Terrain persists and collides as expected.
+
+NETWORK/SECURITY
+[ ] Server-authoritative state cannot be overwritten by clients.
+[ ] Remote payloads are validated for type, size and permissions.
+[ ] Invalid requests are rejected safely.
+[ ] Replication tests cover join, update and leave.
+[ ] Client/server contexts remain isolated.
+
+PROJECT/RELEASE
+[ ] Save/load round-trip preserves hierarchy, properties and scripts.
+[ ] Corrupt/unsupported project versions fail safely.
+[ ] Autosave and backup recovery are tested.
+[ ] Save and publish are distinct operations.
+[ ] Version restore validates project/place identity.
+[ ] Asset references and permissions are checked.
+[ ] Test and Run modes are distinct where applicable.
+[ ] Multi-client tests are repeatable.
+[ ] Output/debugger identify runtime failures.
+[ ] Profiling reports meaningful metrics.
+[ ] Android target environment is tested.
+[ ] Desktop CI is tested where supported.
+[ ] Every PASS has reproducible logs or artifacts.
+[ ] Applicable traceability score exceeds 90% before claiming >90%.

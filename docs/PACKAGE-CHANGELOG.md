@@ -1,0 +1,12 @@
+# Package changelog — 22 December 2026
+
+- Replaced native editor's independent Part vector with `nexora::scene::DataModel` usage for core object operations.
+- Added DataModel/Instance hierarchy, canonical services, property validation, attributes, tags, events, hierarchy queries, destruction and serialization.
+- Added DataModel smoke tests.
+- Connected the Luau VM's Instance creation and GetService path to the shared native DataModel; expanded and tested the supported Instance API subset.
+- Pinned the Luau FetchContent dependency to a fixed source commit.
+- Added the optional native-editor CMake switch so the native DataModel/Luau checks can be built headlessly without SDL2.
+- Added Termux build/test script, build notes, implementation report, 23-section gap map, and updated traceability matrix.
+- Preserved the user's supplied complete governing documentation and acceptance package.
+
+See `NEXORA-DATAMODEL-IMPLEMENTATION-REPORT.md` for exact evidence, known limitations and unverified builds.

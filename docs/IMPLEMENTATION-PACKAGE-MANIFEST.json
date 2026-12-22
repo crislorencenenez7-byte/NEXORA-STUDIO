@@ -1,0 +1,25 @@
+{
+  "package": "NEXORA-STUDIO-FULL-IMPLEMENTATION",
+  "date": "2026-12-22",
+  "project_version": "0.3.0",
+  "contents": [
+    "Updated NEXORA Studio source tree",
+    "Governing 23-section Roblox Studio documentation supplied by the user",
+    "NEXORA governing specification, acceptance checklist and traceability matrix",
+    "DataModel and Luau integration implementation report",
+    "23-section research-to-code mapping and gap analysis",
+    "Termux build and verification instructions and script"
+  ],
+  "verified_tests": {
+    "nexora_datamodel_smoke": "PASS",
+    "nexora_luau_smoke": "PASS",
+    "ctest": "2/2 PASS"
+  },
+  "not_verified": [
+    "React UI build because npm ci did not complete in the verification environment",
+    "Native SDL2/OpenGL ES shell build because SDL2 development package was unavailable in the verification environment",
+    "Termux device build",
+    "Android APK/AAB build"
+  ],
+  "accuracy_target": ">90% requested target; not yet measured or achieved"
+}

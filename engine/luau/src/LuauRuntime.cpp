@@ -45,15 +45,44 @@ SceneObject* checkObject(lua_State* state, int index) {
 
 void pushVector3(lua_State* state, const Vector3Value& value) {
     lua_newtable(state);
-
     lua_pushnumber(state, value.x);
     lua_setfield(state, -2, "X");
-
     lua_pushnumber(state, value.y);
     lua_setfield(state, -2, "Y");
-
     lua_pushnumber(state, value.z);
     lua_setfield(state, -2, "Z");
+}
+
+Vector3Value checkVector3(lua_State* state, int index);
+
+void pushPropertyValue(lua_State* state, const nexora::scene::PropertyValue& value) {
+    if (const auto* v = std::get_if<bool>(&value)) lua_pushboolean(state, *v);
+    else if (const auto* v = std::get_if<std::int64_t>(&value)) lua_pushinteger(state, static_cast<int>(*v));
+    else if (const auto* v = std::get_if<double>(&value)) lua_pushnumber(state, *v);
+    else if (const auto* v = std::get_if<std::string>(&value)) lua_pushlstring(state, v->data(), v->size());
+    else pushVector3(state, std::get<Vector3Value>(value));
+}
+
+bool readPropertyValue(lua_State* state, int index, nexora::scene::PropertyValue& value) {
+    switch (lua_type(state, index)) {
+        case LUA_TBOOLEAN:
+            value = lua_toboolean(state, index) != 0;
+            return true;
+        case LUA_TNUMBER:
+            value = static_cast<double>(lua_tonumber(state, index));
+            return true;
+        case LUA_TSTRING: {
+            size_t length = 0;
+            const char* text = lua_tolstring(state, index, &length);
+            value = std::string(text, length);
+            return true;
+        }
+        case LUA_TTABLE:
+            value = checkVector3(state, index);
+            return true;
+        default:
+            return false;
+    }
 }
 
 Vector3Value checkVector3(lua_State* state, int index) {
@@ -171,6 +200,8 @@ void LuauRuntime::registerEngineApi() {
 
     lua_pushstring(state_, "NEXORA SceneObject");
     lua_setfield(state_, -2, "__name");
+    lua_pushlightuserdata(state_, this);
+    lua_setfield(state_, -2, "__runtime");
 
     lua_pop(state_, 1);
 
@@ -200,56 +231,30 @@ void LuauRuntime::registerEngineApi() {
 }
 
 int LuauRuntime::instanceNewThunk(lua_State* state) {
-    auto* runtime = static_cast<LuauRuntime*>(
-        lua_touserdata(state, lua_upvalueindex(1))
-    );
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, lua_upvalueindex(1)));
     if (!runtime) return 0;
-
     const char* className = luaL_checkstring(state, 1);
-    if (std::string(className) != "Part" &&
-        std::string(className) != "Folder" &&
-        std::string(className) != "Model") {
+    SceneObject* raw = runtime->scene_.createInstance(className);
+    if (!raw) {
         luaL_error(state, "NEXORA: unsupported Instance class '%s'", className);
         return 0;
     }
-
-    SceneObject* raw = runtime->scene_.createObject(className);
-    if (!raw) {
-        luaL_error(state, "NEXORA: failed to create object");
-        return 0;
-    }
-
     pushObject(state, raw);
     runtime->write(std::string("[NEXORA] Created ") + className);
     return 1;
 }
 
 int LuauRuntime::getServiceThunk(lua_State* state) {
-    auto* runtime = static_cast<LuauRuntime*>(
-        lua_touserdata(state, lua_upvalueindex(1))
-    );
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, lua_upvalueindex(1)));
     if (!runtime) return 0;
-
     const char* serviceName = luaL_checkstring(state, 2);
-
-    if (std::string(serviceName) == "Workspace") {
-        pushObject(state, runtime->scene_.workspace());
-        return 1;
-    }
-
-    if (std::string(serviceName) == "ServerStorage" ||
-        std::string(serviceName) == "ReplicatedStorage" ||
-        std::string(serviceName) == "Players") {
-        luaL_error(
-            state,
-            "NEXORA: service '%s' is not implemented yet",
-            serviceName
-        );
+    SceneObject* service = runtime->scene_.getService(serviceName);
+    if (!service) {
+        luaL_error(state, "NEXORA: unknown or unavailable service '%s'", serviceName);
         return 0;
     }
-
-    luaL_error(state, "NEXORA: unknown service '%s'", serviceName);
-    return 0;
+    pushObject(state, service);
+    return 1;
 }
 
 
@@ -257,7 +262,6 @@ int LuauRuntime::objectIndexThunk(lua_State* state) {
     SceneObject* object = checkObject(state, 1);
     const char* key = luaL_checkstring(state, 2);
     if (!object) return 0;
-
     const std::string property(key);
 
     if (property == "Name") {
@@ -266,6 +270,18 @@ int LuauRuntime::objectIndexThunk(lua_State* state) {
     }
     if (property == "ClassName") {
         lua_pushlstring(state, object->className.data(), object->className.size());
+        return 1;
+    }
+    if (property == "UniqueId") {
+        lua_pushlstring(state, object->id.data(), object->id.size());
+        return 1;
+    }
+    if (property == "Source" && (object->className == "Script" || object->className == "LocalScript" || object->className == "ModuleScript")) {
+        lua_pushlstring(state, object->source.data(), object->source.size());
+        return 1;
+    }
+    if (property == "RunContext" && object->className == "Script") {
+        lua_pushlstring(state, object->runContext.data(), object->runContext.size());
         return 1;
     }
     if (property == "Position") {
@@ -336,12 +352,19 @@ int LuauRuntime::objectIndexThunk(lua_State* state) {
         );
         return 1;
     }
-    if (property == "IsA") {
-        lua_pushcfunction(
-            state,
-            &LuauRuntime::objectIsAThunk,
-            "IsA"
-        );
+    if (property == "IsA") { lua_pushcfunction(state, &LuauRuntime::objectIsAThunk, "IsA"); return 1; }
+    if (property == "GetAttribute") { lua_pushcfunction(state, &LuauRuntime::objectGetAttributeThunk, "GetAttribute"); return 1; }
+    if (property == "SetAttribute" || property == "AddTag" || property == "RemoveTag" || property == "HasTag" || property == "GetTags" || property == "GetAttributes" || property == "GetDescendants" || property == "GetFullName" || property == "Destroy") {
+        lua_pushcfunction(state,
+            property == "SetAttribute" ? &LuauRuntime::objectSetAttributeThunk :
+            property == "AddTag" ? &LuauRuntime::objectAddTagThunk :
+            property == "RemoveTag" ? &LuauRuntime::objectRemoveTagThunk :
+            property == "HasTag" ? &LuauRuntime::objectHasTagThunk :
+            property == "GetTags" ? &LuauRuntime::objectGetTagsThunk :
+            property == "GetAttributes" ? &LuauRuntime::objectGetAttributesThunk :
+            property == "GetDescendants" ? &LuauRuntime::objectGetDescendantsThunk :
+            property == "GetFullName" ? &LuauRuntime::objectGetFullNameThunk :
+            &LuauRuntime::objectDestroyThunk, property.c_str());
         return 1;
     }
 
@@ -353,52 +376,48 @@ int LuauRuntime::objectNewIndexThunk(lua_State* state) {
     SceneObject* object = checkObject(state, 1);
     const char* key = luaL_checkstring(state, 2);
     if (!object) return 0;
+    luaL_getmetatable(state, OBJECT_METATABLE);
+    lua_getfield(state, -1, "__runtime");
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, -1));
+    lua_pop(state, 2);
+    if (!runtime) { luaL_error(state, "NEXORA: DataModel host is unavailable"); return 0; }
 
     const std::string property(key);
 
     if (property == "Name") {
         size_t length = 0;
         const char* value = luaL_checklstring(state, 3, &length);
-        object->name.assign(value, length);
+        if (!runtime->scene_.setProperty(object, "Name", std::string(value, length))) {
+            luaL_error(state, "NEXORA: invalid Name"); return 0;
+        }
         return 0;
     }
     if (property == "Position") {
-        object->position = checkVector3(state, 3);
+        if (!runtime->scene_.setProperty(object, "Position", checkVector3(state, 3))) { luaL_error(state, "NEXORA: invalid Position"); return 0; }
         return 0;
     }
     if (property == "Size") {
-        object->size = checkVector3(state, 3);
+        if (!runtime->scene_.setProperty(object, "Size", checkVector3(state, 3))) { luaL_error(state, "NEXORA: invalid Size"); return 0; }
         return 0;
     }
     if (property == "Rotation") {
-        object->rotation = checkVector3(state, 3);
+        if (!runtime->scene_.setProperty(object, "Rotation", checkVector3(state, 3))) { luaL_error(state, "NEXORA: invalid Rotation"); return 0; }
         return 0;
     }
     if (property == "Anchored") {
         luaL_checktype(state, 3, LUA_TBOOLEAN);
-        object->anchored = lua_toboolean(state, 3) != 0;
+        if (!runtime->scene_.setProperty(object, "Anchored", lua_toboolean(state, 3) != 0)) { luaL_error(state, "NEXORA: invalid Anchored"); return 0; }
         return 0;
     }
     if (property == "CanCollide") {
         luaL_checktype(state, 3, LUA_TBOOLEAN);
-        object->canCollide = lua_toboolean(state, 3) != 0;
+        if (!runtime->scene_.setProperty(object, "CanCollide", lua_toboolean(state, 3) != 0)) { luaL_error(state, "NEXORA: invalid CanCollide"); return 0; }
         return 0;
     }
     if (property == "Material") {
         const char* value = luaL_checkstring(state, 3);
-        const std::string material(value);
-
-        if (material != "Plastic" &&
-            material != "Wood" &&
-            material != "Metal" &&
-            material != "Grass" &&
-            material != "Concrete" &&
-            material != "Neon") {
-            luaL_error(state, "NEXORA: unsupported Material '%s'", value);
-            return 0;
-        }
-
-        object->material = material;
+        if (!runtime->scene_.setProperty(object, "Material", std::string(value)))
+            luaL_error(state, "NEXORA: unsupported Material '%s'", value); return 0;
         return 0;
     }
 
@@ -408,18 +427,24 @@ int LuauRuntime::objectNewIndexThunk(lua_State* state) {
             luaL_error(state, "NEXORA: Transparency must be between 0 and 1");
             return 0;
         }
-        object->transparency = value;
+        if (!runtime->scene_.setProperty(object, "Transparency", value)) { luaL_error(state, "NEXORA: invalid Transparency"); return 0; }
+        return 0;
+    }
+    if (property == "Source") {
+        size_t length = 0;
+        const char* value = luaL_checklstring(state, 3, &length);
+        if (!runtime->scene_.setProperty(object, "Source", std::string(value, length))) { luaL_error(state, "NEXORA: Source is only valid on script Instances"); return 0; }
+        return 0;
+    }
+    if (property == "RunContext") {
+        const char* value = luaL_checkstring(state, 3);
+        if (!runtime->scene_.setProperty(object, "RunContext", std::string(value))) { luaL_error(state, "NEXORA: invalid RunContext"); return 0; }
         return 0;
     }
     if (property == "Parent") {
         SceneObject* parent = nullptr;
-        if (!lua_isnil(state, 3))
-            parent = checkObject(state, 3);
-
-        if (!nexora::scene::Scene::setParent(object, parent)) {
-            luaL_error(state, "NEXORA: invalid parent or hierarchy cycle");
-            return 0;
-        }
+        if (!lua_isnil(state, 3)) parent = checkObject(state, 3);
+        if (!runtime->scene_.setParentInstance(object, parent)) { luaL_error(state, "NEXORA: invalid parent or hierarchy cycle"); return 0; }
         return 0;
     }
 
@@ -432,11 +457,12 @@ int LuauRuntime::objectAddChildThunk(lua_State* state) {
     SceneObject* child = checkObject(state, 2);
 
     if (!parent || !child) return 0;
-
-    if (!nexora::scene::Scene::setParent(child, parent)) {
-        luaL_error(state, "NEXORA: invalid parent or hierarchy cycle");
-        return 0;
-    }
+    luaL_getmetatable(state, OBJECT_METATABLE);
+    lua_getfield(state, -1, "__runtime");
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, -1));
+    lua_pop(state, 2);
+    if (!runtime || !runtime->scene_.setParentInstance(child, parent))
+        luaL_error(state, "NEXORA: invalid parent or hierarchy cycle"); return 0;
     return 0;
 }
 
@@ -461,20 +487,13 @@ int LuauRuntime::objectGetChildrenThunk(lua_State* state) {
 int LuauRuntime::objectFindFirstChildThunk(lua_State* state) {
     SceneObject* parent = checkObject(state, 1);
     const char* name = luaL_checkstring(state, 2);
-
-    if (!parent) {
-        lua_pushnil(state);
-        return 1;
-    }
-
-    for (SceneObject* child : parent->children) {
-        if (child && child->name == name && !child->destroyed) {
-            pushObject(state, child);
-            return 1;
-        }
-    }
-
-    lua_pushnil(state);
+    const bool recursive = lua_gettop(state) >= 3 && lua_toboolean(state, 3) != 0;
+    luaL_getmetatable(state, OBJECT_METATABLE);
+    lua_getfield(state, -1, "__runtime");
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, -1));
+    lua_pop(state, 2);
+    SceneObject* found = (runtime && parent) ? runtime->scene_.findFirstChild(parent, name, recursive) : nullptr;
+    if (found) pushObject(state, found); else lua_pushnil(state);
     return 1;
 }
 
@@ -489,28 +508,101 @@ int LuauRuntime::objectEqualThunk(lua_State* state) {
 int LuauRuntime::objectIsAThunk(lua_State* state) {
     SceneObject* object = checkObject(state, 1);
     const char* className = luaL_checkstring(state, 2);
-
-    if (!object) {
-        lua_pushboolean(state, false);
-        return 1;
-    }
-
-    const std::string requestedClass(className);
-
-    const bool isBasePart = object->className == "Part";
-    const bool isInstance =
-        object->className == "Part" ||
-        object->className == "Folder" ||
-        object->className == "Model" ||
-        object->className == "Workspace";
-
-    const bool matches =
-        object->className == requestedClass ||
-        (requestedClass == "BasePart" && isBasePart) ||
-        (requestedClass == "Instance" && isInstance);
-
-    lua_pushboolean(state, matches);
+    luaL_getmetatable(state, OBJECT_METATABLE);
+    lua_getfield(state, -1, "__runtime");
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, -1));
+    lua_pop(state, 2);
+    lua_pushboolean(state, runtime && object && runtime->scene_.isA(object, className));
     return 1;
+}
+
+int LuauRuntime::objectGetAttributeThunk(lua_State* state) {
+    SceneObject* object = checkObject(state, 1);
+    const char* name = luaL_checkstring(state, 2);
+    luaL_getmetatable(state, OBJECT_METATABLE); lua_getfield(state, -1, "__runtime");
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, -1)); lua_pop(state, 2);
+    const auto value = (runtime && object) ? runtime->scene_.getAttribute(object, name) : std::nullopt;
+    if (value) pushPropertyValue(state, *value); else lua_pushnil(state);
+    return 1;
+}
+
+int LuauRuntime::objectSetAttributeThunk(lua_State* state) {
+    SceneObject* object = checkObject(state, 1); const char* name = luaL_checkstring(state, 2);
+    luaL_getmetatable(state, OBJECT_METATABLE); lua_getfield(state, -1, "__runtime");
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, -1)); lua_pop(state, 2);
+    if (!runtime || !object) { luaL_error(state, "NEXORA: DataModel host is unavailable"); return 0; }
+    if (lua_isnil(state, 3)) { runtime->scene_.removeAttribute(object, name); return 0; }
+    nexora::scene::PropertyValue value;
+    if (!readPropertyValue(state, 3, value) || !runtime->scene_.setAttribute(object, name, std::move(value)))
+        luaL_error(state, "NEXORA: unsupported attribute value"); return 0;
+    return 0;
+}
+
+int LuauRuntime::objectGetAttributesThunk(lua_State* state) {
+    SceneObject* object = checkObject(state, 1);
+    lua_newtable(state);
+    if (!object) return 1;
+    for (const auto& [name, value] : object->attributes) {
+        pushPropertyValue(state, value);
+        lua_setfield(state, -2, name.c_str());
+    }
+    return 1;
+}
+
+int LuauRuntime::objectAddTagThunk(lua_State* state) {
+    SceneObject* object = checkObject(state, 1); const char* tag = luaL_checkstring(state, 2);
+    luaL_getmetatable(state, OBJECT_METATABLE); lua_getfield(state, -1, "__runtime");
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, -1)); lua_pop(state, 2);
+    if (!runtime || !object || !runtime->scene_.addTag(object, tag)) { luaL_error(state, "NEXORA: could not add tag"); return 0; }
+    return 0;
+}
+
+int LuauRuntime::objectRemoveTagThunk(lua_State* state) {
+    SceneObject* object = checkObject(state, 1); const char* tag = luaL_checkstring(state, 2);
+    luaL_getmetatable(state, OBJECT_METATABLE); lua_getfield(state, -1, "__runtime");
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, -1)); lua_pop(state, 2);
+    if (runtime && object) runtime->scene_.removeTag(object, tag);
+    return 0;
+}
+
+int LuauRuntime::objectHasTagThunk(lua_State* state) {
+    SceneObject* object = checkObject(state, 1); const char* tag = luaL_checkstring(state, 2);
+    luaL_getmetatable(state, OBJECT_METATABLE); lua_getfield(state, -1, "__runtime");
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, -1)); lua_pop(state, 2);
+    lua_pushboolean(state, runtime && object && runtime->scene_.hasTag(object, tag));
+    return 1;
+}
+
+int LuauRuntime::objectGetTagsThunk(lua_State* state) {
+    SceneObject* object = checkObject(state, 1); lua_newtable(state);
+    if (!object) return 1;
+    int index = 1; for (const auto& tag : object->tags) { lua_pushlstring(state, tag.data(), tag.size()); lua_rawseti(state, -2, index++); }
+    return 1;
+}
+
+int LuauRuntime::objectGetDescendantsThunk(lua_State* state) {
+    SceneObject* object = checkObject(state, 1);
+    luaL_getmetatable(state, OBJECT_METATABLE); lua_getfield(state, -1, "__runtime");
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, -1)); lua_pop(state, 2);
+    lua_newtable(state); if (!runtime || !object) return 1;
+    int index = 1; for (auto* child : runtime->scene_.getDescendants(object)) { pushObject(state, child); lua_rawseti(state, -2, index++); }
+    return 1;
+}
+
+int LuauRuntime::objectGetFullNameThunk(lua_State* state) {
+    SceneObject* object = checkObject(state, 1);
+    luaL_getmetatable(state, OBJECT_METATABLE); lua_getfield(state, -1, "__runtime");
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, -1)); lua_pop(state, 2);
+    const std::string fullName = (runtime && object) ? runtime->scene_.getFullName(object) : std::string{};
+    lua_pushlstring(state, fullName.data(), fullName.size()); return 1;
+}
+
+int LuauRuntime::objectDestroyThunk(lua_State* state) {
+    SceneObject* object = checkObject(state, 1);
+    luaL_getmetatable(state, OBJECT_METATABLE); lua_getfield(state, -1, "__runtime");
+    auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, -1)); lua_pop(state, 2);
+    if (!runtime || !object || !runtime->scene_.destroy(object)) { luaL_error(state, "NEXORA: Instance cannot be destroyed"); return 0; }
+    return 0;
 }
 
 bool LuauRuntime::loadNexoraServices(std::string_view source) {

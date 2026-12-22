@@ -8,8 +8,7 @@ set(LUAU_BUILD_SHARED OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     Luau
     GIT_REPOSITORY https://github.com/luau-lang/luau.git
-    GIT_TAG master
-    GIT_SHALLOW TRUE
+    GIT_TAG 658989e5a686c2983fc47bbf28c20a4733aef232
 )
 FetchContent_MakeAvailable(Luau)
 

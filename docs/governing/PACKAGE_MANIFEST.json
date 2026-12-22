@@ -1,0 +1,12 @@
+{
+  "package": "NEXORA_STUDIO_IMPLEMENTATION_PACKAGE",
+  "source_preserved_unchanged": true,
+  "accuracy_target": ">90% documented-behavior alignment",
+  "accuracy_target_verified": false,
+  "contents": [
+    "ROBLOX_STUDIO_COMPLETE_DOCUMENTATION.txt",
+    "README_NEXORA_GOVERNING_SPECIFICATION.txt",
+    "TRACEABILITY_MATRIX.csv",
+    "ACCEPTANCE_TEST_CHECKLIST.txt"
+  ]
+}

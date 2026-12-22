@@ -138,7 +138,56 @@ print("Hierarchy:", Workspace.ChildCount, folder.ChildCount, house.ChildCount)
     }
 
 
-    // Verify that Luau modified the externally owned Scene.
+    // Verify canonical service identity and Instance APIs are backed by the same DataModel.
+    const char* dataModelScript = R"LUASRC(
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+assert(ReplicatedStorage == game:GetService("ReplicatedStorage"))
+assert(ServerStorage.Name == "ServerStorage")
+assert(ServerScriptService.ClassName == "ServerScriptService")
+
+local shared = Instance.new("ModuleScript")
+shared.Name = "SharedModule"
+shared.Source = "return { Value = 42 }"
+shared:SetAttribute("Build", 12)
+shared:SetAttribute("Enabled", true)
+shared:AddTag("SharedCode")
+shared.Parent = ReplicatedStorage
+
+assert(shared:IsA("Instance"))
+assert(shared:IsA("LuaSourceContainer"))
+assert(not shared:IsA("BaseScript"))
+assert(shared.Source == "return { Value = 42 }")
+assert(shared:GetAttribute("Build") == 12)
+assert(shared:GetAttribute("Enabled") == true)
+assert(shared:HasTag("SharedCode"))
+assert(shared:GetTags()[1] == "SharedCode")
+assert(shared:GetFullName() == "Game.ReplicatedStorage.SharedModule")
+assert(ReplicatedStorage:FindFirstChild("SharedModule", true) == shared)
+assert(#ReplicatedStorage:GetDescendants() == 1)
+
+local serverScript = Instance.new("Script")
+serverScript.Name = "Bootstrap"
+serverScript.Source = "print('boot')"
+serverScript.RunContext = "Server"
+serverScript.Parent = ServerScriptService
+assert(serverScript.RunContext == "Server")
+assert(serverScript:IsA("BaseScript"))
+serverScript:Destroy()
+assert(ServerScriptService:FindFirstChild("Bootstrap") == nil)
+shared:SetAttribute("Enabled", nil)
+assert(shared:GetAttribute("Enabled") == nil)
+print("DataModel services, scripts, attributes and tags passed")
+)LUASRC";
+
+    if (!server.execute(dataModelScript, "NEXORA_DataModel_API_Test")) {
+        std::cerr << "FAIL: DataModel service and Instance API test failed.\n";
+        return 1;
+    }
+    std::cout << "PASS: Canonical services and Luau Instance API.\n";
+
+    // Verify that Luau modified the externally owned DataModel.
     auto* workspace = sharedScene.workspace();
 
     if (!workspace || workspace->children.size() != 1) {

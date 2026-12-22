@@ -1,0 +1,2349 @@
+
+ROBLOX STUDIO COMPLETE DOCUMENTATION
+====================================
+Filename: ROBLOX_STUDIO_COMPLETE_DOCUMENTATION.txt
+Edition: Technical reference, prepared 22 December 2026
+Primary documentation portal: https://create.roblox.com/docs
+
+PURPOSE, SCOPE, AND EVIDENCE LABELS
+----------------------------------
+This reference explains Roblox Studio as a creator-facing editor and the publicly
+documented Roblox Engine systems that Studio exposes. It is organized as a practical
+technical reference rather than a beginner-only tutorial.
+
+Accuracy convention:
+[DOCUMENTED] means the behavior or API is described in Roblox Creator documentation.
+[CONCEPTUAL] means a high-level explanation useful for understanding the system; it
+does not claim to reveal Roblox's private implementation.
+[VERSION-SENSITIVE] means labels, tabs, shortcuts, or workflows may change as Studio
+updates. Confirm the current interface in the installed Studio build.
+
+Roblox's proprietary Studio and engine source code, private algorithms, internal
+memory layouts, and confidential service implementation are not public. This document
+does not invent them. Architecture diagrams are conceptual models based on public
+behavior and API contracts. A feature's exact location can vary by operating system,
+Studio release, enabled beta features, and customized layout.
+
+CONTENTS
+--------
+ 1. Studio interface and window system
+ 2. Explorer and the DataModel
+ 3. Properties
+ 4. 3D viewport and spatial mathematics
+ 5. Luau and the scripting execution model
+ 6. Script Editor and debugging
+ 7. DataModel services
+ 8. Physics
+ 9. Rendering and visual effects
+10. Terrain Editor
+11. Character and animation systems
+12. User interface (GUI) system
+13. Audio
+14. Toolbox, Creator Store, and Asset Manager
+15. Networking, replication, and security
+16. Testing and performance diagnostics
+17. Plugins and extensions
+18. Project, save, publish, and collaboration management
+19. High-level technical architecture
+20. End-to-end workflows
+21. Master feature inventory
+22. Alphabetical technical glossary
+23. Official references
+
+1. STUDIO INTERFACE AND WINDOW SYSTEM
+=====================================
+
+1.1 Main window
+---------------
+Roblox Studio is the integrated development environment (IDE) for creating,
+editing, testing, and publishing Roblox experiences. A Studio session normally
+contains:
+- A top-level application window and title area.
+- A menu/ribbon or tabbed toolbar area.
+- A central 3D viewport or an active editor such as the Script Editor.
+- Dockable tool windows such as Explorer, Properties, Output, Toolbox, and Asset
+  Manager.
+- Playtest controls and collaboration/account controls.
+
+The exact arrangement is user-customizable. Panels can be docked, floated, resized,
+hidden, and restored through the Window menu. A saved layout can differ from the
+default layout.
+
+1.2 Title bar and menu bar
+--------------------------
+The title area identifies the open place/project and Studio application. It may show
+the place name, save state, and application controls. The menu bar exposes file,
+editing, view, testing, and configuration commands. Menu names and grouping may be
+reorganized between releases.
+
+Common menu operations include:
+- New/Open: create or open a local or cloud experience/place.
+- Save/Publish: save a local file or publish a place to Roblox.
+- Undo/Redo: reverse supported editor operations.
+- Studio settings: configure editor behavior and appearance.
+- Window: show, hide, or restore panels and specialized editors.
+- Help: open help and documentation resources.
+
+1.3 Ribbon, mezzanine, toolbar, and tabs
+----------------------------------------
+[DOCUMENTED] The Studio overview describes the top area as a toolbar and mezzanine.
+The mezzanine includes testing controls on the left and collaboration, sharing,
+Assistant, notifications, and account controls toward the right. Default tabs
+documented in the current overview include Home, Model, Avatar, UI, Script, and
+Plugins. The visible tabs and tools can change.
+
+Home tab:
+- Common creation and editing actions: select, move, scale, rotate, transform,
+  grouping, anchoring, collision, and common object insertion.
+- Access to common windows such as Explorer, Properties, Toolbox, and Terrain tools.
+- Playtest controls may be available in the top testing area rather than only here.
+
+Model tab:
+- Model/part operations, pivot tools, constraints, joints, collision-related tools,
+  and transformation utilities.
+- Useful when arranging assemblies, grouping geometry, and manipulating pivots.
+- Tool availability depends on the selected object types.
+
+Avatar tab:
+- Character and avatar creation workflows, rig insertion, avatar-related tools,
+  and animation workflows.
+- Commonly used with Rig Builder and Animation Editor.
+
+UI tab:
+- UI creation and layout tools for ScreenGui and GuiObjects.
+- Supports arranging, styling, and previewing interface elements.
+
+Script tab:
+- Scripting-oriented controls and editor features.
+- Provides access to script analysis and related developer tools where available.
+
+Test tab / testing controls:
+- Play, Run, Play Here/Test Here, Stop, Pause/Resume, server/client test modes,
+  and multi-client testing.
+- Current Studio may expose common playtest controls in the mezzanine.
+
+View tab:
+- Show/hide panels, visualization controls, camera/view options, and layout controls.
+- The Window menu may also expose panels not visible in the current tab.
+
+Plugins tab:
+- Installed plugin tools and plugin management.
+- Plugin-created toolbar buttons and widgets may appear here or in their own panels.
+
+Do not assume a fixed tab list from an old screenshot. Studio's current interface
+overview is the authoritative starting point.
+
+1.4 Explorer window
+-------------------
+Explorer displays the place's DataModel as a hierarchical tree. Each row represents
+an Instance. Expand/collapse arrows reveal descendants. Selecting a row selects
+the corresponding Instance for editing and usually updates Properties. Explorer
+supports insertion, renaming, deletion, reparenting, searching, and context-menu
+operations.
+
+1.5 Properties window
+---------------------
+Properties shows the editable properties of the current selection. Its header
+identifies the selected class and name. Properties are grouped into collapsible
+sections. The set of fields depends on the class and selected objects. It also
+supports attributes and tags in the relevant controls.
+
+1.6 3D Viewport
+---------------
+The viewport displays the editable 3D world, including Workspace geometry, terrain,
+lighting, and camera view. It is the main spatial editing surface. Selection tools
+and transform gizmos manipulate selected objects. The viewport camera is an editor
+camera and is distinct from the in-game Workspace.CurrentCamera used by a client.
+
+1.7 Script Editor
+----------------
+The Script Editor opens when a script is created or opened. It provides source editing,
+syntax highlighting, autocomplete, navigation, find/replace, formatting options,
+and real-time diagnostics. Multiple scripts can be open in tabs.
+
+1.8 Output and Command Bar
+--------------------------
+Output displays engine messages, print() output, warnings, and errors. It is a
+primary troubleshooting surface. Use print() for ordinary diagnostic output and
+warn() for warnings. Output is not a substitute for structured telemetry or careful
+error handling.
+
+The Command Bar evaluates Luau commands in the current Studio editing or simulation
+context. It is useful for short inspection and editing tasks. Treat commands as
+changes to the open project: save only when intended, and do not run untrusted
+commands copied from unknown sources.
+
+1.9 Toolbox and Asset Manager
+------------------------------
+Toolbox provides Creator Store discovery and access to assets from the creator's
+inventory and creations. Asset Manager focuses on assets imported into the currently
+open experience and provides import/management workflows. They overlap in asset use
+but serve different scopes.
+
+1.10 Terrain Editor and Animation Editor
+----------------------------------------
+Terrain Editor is a specialized dockable editing surface for generating and sculpting
+voxel terrain. Animation Editor provides a timeline-oriented workflow for creating
+character and rig animations using keyframes and poses.
+
+1.11 Dockable windows and context menus
+---------------------------------------
+Dockable windows can be attached to Studio edges, tabbed together, resized, or floated.
+Context menus appear when right-clicking an object, asset, viewport selection, or
+editor region. Their commands depend on context. Common actions include Insert Object,
+Rename, Duplicate, Delete, Group, Ungroup, Copy, Paste, and object-specific commands.
+
+1.12 Keyboard shortcuts
+-----------------------
+Shortcuts vary by OS and Studio version. Common documented testing shortcuts:
+- F5: start Test/playtest.
+- F8: start Run.
+- Shift+F5: stop simulation.
+- Ctrl+Alt+S (Windows) / Cmd+Option+S (macOS): save with version notes, where supported.
+Other common editor conventions include Ctrl/Cmd+Z for Undo and Ctrl/Cmd+Y or
+Ctrl/Cmd+Shift+Z for Redo depending on platform/context. Use the current Studio
+shortcut reference or menu labels rather than assuming every desktop-editor shortcut
+is identical across systems.
+
+2. EXPLORER AND THE DATAMODEL
+=============================
+
+2.1 Instance hierarchy
+----------------------
+[DOCUMENTED] Roblox experiences are organized as a DataModel containing Instances.
+An Instance is an object with a ClassName, Name, Parent, children, properties,
+attributes, tags, events, and methods as appropriate to its class.
+
+The hierarchy is a tree:
+- Parent: the containing Instance.
+- Child: an Instance directly under a parent.
+- Descendant: any Instance at any depth below an ancestor.
+- Ancestor: any parent above an Instance.
+
+A simplified example:
+
+game (DataModel)
+|-- Workspace
+|   |-- Camera
+|   |-- Terrain
+|   |-- SpawnLocation
+|   `-- Map (Model)
+|       |-- Buildings (Folder)
+|       `-- Tree (Model)
+|           `-- Trunk (Part)
+|-- Players
+|-- Lighting
+|-- ReplicatedStorage
+|   |-- Remotes (Folder)
+|   `-- Shared (Folder)
+|       `-- Config (ModuleScript)
+|-- ServerScriptService
+|   `-- GameServer (Script)
+|-- ServerStorage
+|-- StarterGui
+|-- StarterPack
+|-- StarterPlayer
+`-- SoundService
+
+This diagram is illustrative. Not every service is visible in every place, and
+services may have additional descendants created by the engine or developer.
+
+2.2 Services, objects, models, and folders
+------------------------------------------
+A service is an engine-provided Instance exposed through the DataModel, usually
+retrieved using game:GetService("ServiceName"). Services provide engine capabilities
+or special containers. A Model groups related Instances and can provide a pivot for
+collective transformations. A Folder is a generic organizational container. Parts,
+MeshParts, Attachments, constraints, scripts, UI objects, sounds, and other classes
+are Instances.
+
+Explorer hierarchy is primarily organizational. Do not assume that putting any
+object under any arbitrary parent changes its spatial transform. BasePart positions
+are world-space transforms; attachments are positioned relative to their parent.
+Models use pivots/PrimaryPart behavior for model-level transformations.
+
+2.3 Script classes and placement
+--------------------------------
+Script:
+- A Luau source container.
+- Execution depends on RunContext, Enabled, and location.
+- Typical server scripts belong in ServerScriptService.
+- A Script with client RunContext is possible in supported configurations.
+
+LocalScript:
+- Runs on a player's client in supported locations.
+- Common locations include StarterPlayerScripts, StarterCharacterScripts,
+  StarterGui, and Backpack/Tool-related contexts.
+- Does not run merely because it is placed in ReplicatedStorage.
+
+ModuleScript:
+- Reusable Luau module loaded with require().
+- Returns exactly one value.
+- Runs once per Luau environment on first require; later requires in that environment
+  return the cached value.
+- May be used by server or client scripts, depending on where it is accessible and
+  which environment requires it.
+
+2.4 Explorer operations
+-----------------------
+Create:
+1. Hover over a parent row and use the insert (+) control, or use the context menu.
+2. Choose the class to insert.
+3. Rename the new Instance to a meaningful name.
+
+Delete:
+1. Select the Instance.
+2. Use Delete or the context-menu command.
+3. Check whether scripts or references depend on it.
+
+Duplicate:
+1. Select the Instance.
+2. Use Duplicate or copy/paste.
+3. Verify names, references, and scripts after duplication.
+
+Rename:
+- Select the row and invoke Rename or use the relevant keyboard interaction.
+- Names are not globally unique. Use clear naming conventions.
+
+Move/reparent:
+- Drag an Instance to another valid parent.
+- Reparenting can affect script execution, replication, streaming, and asset behavior.
+- Check script location rules after moving scripts.
+
+Search/filter:
+- Use Explorer's search field to find matching names and, depending on current
+  capabilities, filter the displayed hierarchy.
+- Search is not a replacement for a consistent folder structure.
+
+Grouping:
+- Select related objects and group them into a Model or Folder as appropriate.
+- A Model is useful for a conceptual/transformable assembly; a Folder is primarily
+  organizational.
+
+Multi-selection:
+- Use standard modifier-key selection patterns supported by the current OS/Studio.
+- Properties may show common values or mixed-value states for multiple selections.
+- Multi-editing availability depends on property and class compatibility.
+
+2.5 Relationship to DataModel
+-----------------------------
+Explorer is an editor view of the DataModel, not a separate database of objects.
+An edit made through Explorer changes the selected Instance's hierarchy or name.
+Scripts can inspect the same runtime object model through game, GetService(),
+GetChildren(), GetDescendants(), FindFirstChild(), WaitForChild(), and Parent.
+During playtesting, Studio simulates runtime copies/state; stopping the test restores
+the editing state for ordinary playtest workflows.
+
+3. PROPERTIES SYSTEM
+====================
+
+3.1 Selection and inspection
+----------------------------
+When an Instance is selected, Properties inspects its class and displays properties
+available for that class. Selecting another object changes the header and fields.
+For multiple selections, shared editable properties may be shown; incompatible or
+different values may appear as mixed/blank states depending on the property.
+
+Properties are organized into categories such as Appearance, Transform, Behavior,
+Data, and other class-specific sections. Sections can be expanded/collapsed.
+The window can also expose attributes and tags.
+
+3.2 Important BasePart properties
+---------------------------------
+Name:
+- Instance identifier used by scripts and Explorer.
+- Not guaranteed unique among siblings or descendants.
+- Prefer stable references and WaitForChild() where appropriate.
+
+Position:
+- World-space position of a BasePart, represented by Vector3.
+- Components are X, Y, and Z.
+
+Orientation / Rotation:
+- Describe angular orientation.
+- Roblox exposes multiple representations; CFrame is the full transform.
+- Euler-angle order and conventions matter when converting or composing rotations.
+
+Size:
+- BasePart dimensions along local axes, represented by Vector3.
+- Size is not a general-purpose scale transform for every object type.
+
+CFrame:
+- Position and orientation together as a rigid transform.
+- Used to place parts and compute relative/world transforms.
+
+Color:
+- BasePart color, commonly represented by Color3.
+- BrickColor is a legacy-compatible color abstraction still present in APIs.
+
+Material:
+- Surface material behavior/appearance such as Plastic, Metal, Grass, or other
+  supported material values.
+
+Transparency:
+- 0 is opaque; 1 is fully transparent.
+- Transparency affects visual appearance, not necessarily collision.
+
+Reflectance:
+- Legacy-style reflectivity contribution; modern visual appearance also depends on
+  material and lighting settings.
+
+Anchored:
+- If true, the part is not moved by ordinary physics simulation.
+- Anchored parts are server-owned for network ownership.
+
+CanCollide:
+- Controls physical collision response with other parts.
+- A false value does not automatically make a part invisible or non-queryable.
+
+CanTouch:
+- Controls whether touch events are generated for the part under supported conditions.
+
+CanQuery:
+- Controls whether the part participates in spatial query operations such as raycasts
+  and overlap queries.
+
+CastShadow:
+- Controls whether the part casts shadows where supported by the renderer.
+
+CollisionGroup:
+- Assigns a part to a collision group used by PhysicsService collision filtering.
+
+CustomPhysicalProperties:
+- Overrides physical characteristics such as density, friction, elasticity, and
+  weighting behavior for a BasePart.
+
+3.3 How edits propagate
+----------------------
+[CONCEPTUAL] Properties is an inspector/editor bound to the current selection:
+1. Studio identifies the selected Instance.
+2. It queries the properties exposed by the Instance's class and inherited classes.
+3. It presents editable fields and current values.
+4. User edits a field.
+5. Studio validates/converts the input to the expected property type.
+6. The Instance property is changed in the editing DataModel.
+7. Dependent editor systems refresh: viewport, selection bounds, physics preview,
+   and other inspectors may update.
+
+This is a behavioral model, not a claim about private implementation details.
+At runtime, scripts can also modify properties. Server-side changes to replicated
+Instances generally replicate to clients under Roblox's replication rules.
+
+4. 3D VIEWPORT AND SPATIAL MATHEMATICS
+======================================
+
+4.1 Camera navigation
+---------------------
+The Studio editor camera is used to inspect and manipulate the scene. Common controls
+include orbiting around a focus point, panning, zooming, and focusing the camera on
+a selection. Exact mouse/key combinations can vary by input device and settings.
+The viewport camera is separate from the runtime Camera object used by a player's
+client.
+
+- Orbit: rotate the editor camera around a focal point.
+- Pan: translate the camera/focal region laterally or vertically.
+- Zoom: move closer to or farther from the focal region.
+- Focus: frame the selected object or region.
+- View controls: choose standard axes/views or adjust visualization overlays.
+
+4.2 Selection and transform tools
+----------------------------------
+Selection:
+- Click an object to select it.
+- Modifier-assisted selection can add/remove objects.
+- Selection outlines and bounding boxes help identify selected geometry.
+
+Move:
+- Axis handles constrain movement along X, Y, or Z.
+- Plane handles constrain movement within a plane.
+- Grid snapping quantizes movement to configured increments.
+
+Rotate:
+- Rotation rings constrain rotation around an axis.
+- Angle snapping can quantize rotation.
+
+Scale:
+- Handles resize along axes or planes.
+- Scaling a part changes its Size; scaling models can affect constituent parts
+  according to the selected operation.
+
+Coordinate systems:
+- Global/world axes are aligned with the world coordinate frame.
+- Local axes are aligned with an object's orientation.
+- A local transform uses the object's basis; a world transform uses world axes.
+
+Pivot:
+- A pivot is the reference frame used to rotate or move an object/model.
+- Editing a pivot changes the transform reference, not necessarily the geometry.
+- Models can use a PrimaryPart or model pivot for group operations.
+
+Alignment and grouping:
+- Alignment tools position objects relative to other objects or common axes.
+- Grouping creates a Model or Folder, depending on the command.
+- Bounding boxes describe the spatial extent of selected geometry.
+
+4.3 Mathematical foundations
+----------------------------
+Vector3:
+A vector is an ordered triple (x, y, z). Position, direction, velocity, and size
+are commonly represented by vectors. Vector addition combines offsets:
+    p_new = p_old + displacement
+Vector magnitude:
+    |v| = sqrt(x*x + y*y + z*z)
+A normalized direction has magnitude 1:
+    unit(v) = v / |v|, when |v| is not zero
+
+Dot product:
+    a · b = ax*bx + ay*by + az*bz
+It measures alignment and is useful for angle tests and projections.
+
+Cross product:
+    a x b
+Produces a vector perpendicular to two input vectors in 3D and is useful for
+constructing orientation bases and surface normals.
+
+CFrame:
+A rigid transform can be represented conceptually as a 3x3 rotation matrix R and
+translation vector t. A point transforms as:
+    p_world = R * p_local + t
+Composition:
+    C_world = C_parent * C_local
+Relative transform:
+    C_local = C_parent:ToObjectSpace(C_world)
+The Roblox CFrame API provides constructors, composition, interpolation, and
+coordinate conversion methods. Matrix internals here are mathematical explanation,
+not a claim about private engine storage.
+
+Euler angles:
+A sequence of rotations around axes. Different rotation orders can produce different
+results because 3D rotations do not generally commute:
+    Rx * Ry is not generally equal to Ry * Rx
+Quaternions are a common mathematical representation for smooth 3D rotation
+interpolation; do not assume a particular private representation unless documented.
+
+4.4 Raycasting and viewport rendering
+-------------------------------------
+Raycasting tests a line segment or ray against queryable world geometry. It is used
+for selection-like tools, aiming, interaction, visibility checks, and hit detection.
+In Luau, Workspace:Raycast(origin, direction, RaycastParams) returns a RaycastResult
+or nil. CanQuery, filtering, collision groups, and raycast parameters influence
+results.
+
+The viewport renders the current scene from the editor camera. It combines geometry,
+materials, textures, lighting, shadows, atmosphere, and post-processing. The exact
+rendering pipeline is platform- and quality-dependent and is not fully public.
+
+5. LUAU AND THE SCRIPTING EXECUTION MODEL
+=========================================
+
+5.1 Luau overview
+-----------------
+Luau is Roblox's scripting language, derived from Lua with Roblox-specific evolution,
+gradual typing, performance improvements, and language/tooling features. It is used
+for gameplay logic, UI behavior, tools, plugins, and many other systems.
+
+Core language elements:
+- Variables: local name = value
+- Primitive values: nil, boolean, number, string
+- Tables: key/value collections used for arrays, dictionaries, and objects
+- Functions: reusable blocks of code and callback values
+- Conditions: if / elseif / else
+- Loops: for, while, repeat
+- Events: connect functions to RBXScriptSignal events
+- Modules: reuse code with require()
+- Type annotations: document and check expected value shapes
+- Error handling: pcall() and xpcall() for protected calls
+- Coroutines/tasks: cooperative asynchronous scheduling patterns
+
+5.2 Variables, functions, tables, and control flow
+--------------------------------------------------
+Example:
+    local coins = 25
+
+    local function addCoins(amount)
+        coins += amount
+        return coins
+    end
+
+    if coins >= 20 then
+        print("Enough coins")
+    else
+        print("Keep playing")
+    end
+
+    for index = 1, 3 do
+        print(index)
+    end
+
+Tables:
+    local playerData = {
+        coins = 25,
+        level = 4,
+        inventory = {"Key", "Map"}
+    }
+    print(playerData.coins)
+    table.insert(playerData.inventory, "Potion")
+
+Tables are reference values. Assigning a table to another variable copies the
+reference, not a deep clone.
+
+5.3 Events and callbacks
+------------------------
+An event is a signal that can notify connected functions when something happens.
+Example:
+    local Players = game:GetService("Players")
+
+    Players.PlayerAdded:Connect(function(player)
+        print(player.Name .. " joined")
+    end)
+
+The function passed to Connect is a callback. Disconnect a connection when it is
+no longer needed to avoid unnecessary work or retained references.
+
+5.4 Script, LocalScript, ModuleScript, and RunContext
+-----------------------------------------------------
+Script execution depends on script class, location, Enabled, and RunContext.
+A Script traditionally runs on the server in supported server containers. Newer
+RunContext configurations can support client/server execution choices. LocalScript
+is client-only and has specific valid execution locations. ModuleScript is loaded
+when required by another script and executes separately in each Luau environment.
+
+A safe organization pattern:
+    ServerScriptService
+      ServerMain (Script)
+      Modules (Folder)
+        RoundService (ModuleScript)
+    ReplicatedStorage
+      Shared (Folder)
+        Constants (ModuleScript)
+      Remotes (Folder)
+        RoundStatus (RemoteEvent)
+    StarterPlayer
+      StarterPlayerScripts
+        ClientMain (LocalScript)
+
+Keep secrets, authoritative game rules, and server-only modules in server-only
+containers. Anything replicated to clients should be treated as inspectable by clients.
+
+5.5 ModuleScript example
+------------------------
+ModuleScript named MathUtil:
+    local MathUtil = {}
+
+    function MathUtil.add(a: number, b: number): number
+        return a + b
+    end
+
+    return MathUtil
+
+Caller:
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local MathUtil = require(ReplicatedStorage.Shared.MathUtil)
+    print(MathUtil.add(4, 6))
+
+A ModuleScript returns one value. It is cached per Luau environment after its first
+successful require. Server and client have distinct environments and do not share
+the same module table instance.
+
+5.6 Gradual type checking
+-------------------------
+Luau supports inferred and explicit types. Add annotations to clarify APIs:
+    --!strict
+
+    type Profile = {
+        coins: number,
+        displayName: string,
+    }
+
+    local function award(profile: Profile, amount: number): number
+        profile.coins += amount
+        return profile.coins
+    end
+
+Modes include --!nocheck, --!nonstrict, and --!strict. Type checking helps Studio
+surface mismatches, invalid property access, and questionable function calls before
+runtime. It does not prove the program is free of runtime errors.
+
+5.7 Error handling
+------------------
+Use pcall() for operations that can fail:
+    local ok, result = pcall(function()
+        return someOperation()
+    end)
+
+    if not ok then
+        warn("Operation failed:", result)
+        return
+    end
+
+Do not silently swallow failures. For data stores and network operations, implement
+appropriate retry/backoff, validation, and failure behavior.
+
+5.8 Coroutines and task scheduling
+----------------------------------
+Luau supports coroutine primitives and Roblox's task library:
+- task.spawn(): schedule work to run without waiting for the current function to
+  complete.
+- task.defer(): schedule work for a later scheduler resumption cycle.
+- task.delay(seconds, callback): schedule a callback after a delay.
+- task.wait(seconds): yield the current thread for approximately the requested time.
+- coroutine.create/resume/yield: lower-level cooperative coroutine control.
+
+Timing is scheduler-driven; task.wait is not a precision real-time timer. Prefer
+RunService events for frame-oriented work and avoid long, unbounded loops.
+
+5.9 From source code to execution
+---------------------------------
+[DOCUMENTED AT A HIGH LEVEL]
+1. The Script Editor stores Luau source in script objects.
+2. Studio provides language tooling such as parsing/analysis, autocomplete, and type
+   diagnostics.
+3. At runtime, the Roblox engine loads enabled scripts in eligible contexts.
+4. Luau code is compiled/executed by the platform's Luau runtime.
+5. Scripts interact with engine Instances and services through exposed APIs.
+6. Event callbacks and scheduled tasks execute according to the runtime scheduler.
+7. Errors are reported through engine diagnostics and Output.
+
+Roblox publicly documents Luau as a language and publishes language/runtime-related
+documentation and open-source Luau material. This does not expose every production
+engine integration detail, bytecode pipeline choice, memory manager, sandbox
+implementation, or private runtime optimization. Do not infer those internals.
+
+6. SCRIPT EDITOR AND DEBUGGING
+==============================
+
+6.1 Editor capabilities
+-----------------------
+Syntax highlighting:
+- Colors language constructs, strings, comments, numbers, and identifiers.
+- Improves readability but does not determine correctness.
+
+Autocomplete/code completion:
+- Suggests identifiers, members, API names, and context-sensitive completions.
+- Suggestions depend on available type information and script context.
+
+Documentation suggestions:
+- Can surface API descriptions and signatures.
+- Verify details against the current Creator documentation.
+
+Navigation:
+- Jump to variable/function declarations.
+- Ctrl/Cmd-click navigation is documented as a common navigation workflow.
+
+Find and replace:
+- Search the current script or broader script set.
+- Use careful scope when replacing repeated names.
+
+Formatting:
+- Indentation and formatting preferences are configurable.
+- Formatting changes presentation, not program semantics.
+
+Line numbers and tabs:
+- Line numbers support diagnostics and navigation.
+- Multiple script tabs let creators move among scripts.
+
+6.2 Error detection and Script Analysis
+---------------------------------------
+Studio provides real-time diagnostics, type analysis, and warnings. The Script
+Analysis window can summarize errors and warnings. The editor may underline issues
+inline. A warning is not always a runtime failure; an error may prevent a script or
+code path from functioning.
+
+6.3 Debugger
+------------
+A debugger supports controlled execution and inspection:
+- Breakpoints pause execution at selected lines.
+- Step controls advance through code.
+- Variable inspection shows current values in the paused context.
+- Call stack identifies nested function calls.
+- Watch/inspection features vary by current debugger UI.
+- Resume continues execution; Stop ends the playtest.
+
+Use breakpoints to isolate state transitions. Avoid relying only on print statements
+for complex timing or networking bugs.
+
+6.4 Output and diagnostics
+--------------------------
+Output includes print(), warn(), and engine messages. Enable context/source options
+where available to identify the origin of a message. Include meaningful identifiers
+and values in diagnostics, but never print passwords, authentication tokens, or
+private user data.
+
+7. DATAMODEL SERVICES
+=====================
+
+Services are normally obtained with:
+    local Players = game:GetService("Players")
+
+Do not create a second fake service Instance. Services are engine-managed. The
+following descriptions summarize common services and typical execution boundaries;
+specific APIs and permissions must be checked in the class reference.
+
+Workspace:
+- Contains the 3D world: BaseParts, Models, Terrain, effects, and world objects.
+- Replicated to clients according to streaming/replication behavior.
+- Server and clients can inspect their local view of Workspace.
+- Common APIs include raycasting and spatial queries.
+
+Players:
+- Tracks connected Player objects.
+- PlayerAdded and PlayerRemoving events.
+- LocalPlayer is available from a client context, not a server Script.
+- Player.Character represents the player's character model when loaded.
+
+Lighting:
+- Global lighting configuration and visual effects.
+- Contains or works with Atmosphere, Sky, and post-processing effects.
+- Affects the visual scene, not authoritative gameplay rules.
+
+ReplicatedStorage:
+- Container replicated to all clients.
+- Suitable for shared ModuleScripts, RemoteEvents, RemoteFunctions, and shared assets.
+- Client changes do not replicate back to the server.
+- LocalScripts do not run merely by being placed here.
+
+ReplicatedFirst:
+- Replicated early to clients.
+- Used for loading-screen and early client content.
+- Avoid assuming all content is available instantly; use appropriate waits.
+
+ServerScriptService:
+- Server-only container for server Scripts and modules.
+- Not replicated as ordinary script content to clients.
+- Appropriate for authoritative game logic.
+
+ServerStorage:
+- Server-only storage for objects that should not be replicated to clients until
+  intentionally cloned or moved into a replicated container.
+
+StarterGui:
+- Contains GUI templates copied to each player's PlayerGui at runtime.
+- Useful for player-specific UI.
+
+StarterPack:
+- Contains Tool templates copied into players' Backpack on spawn.
+- Server/game logic should validate tool actions.
+
+StarterPlayer:
+- Holds player/character script templates and player configuration.
+- Includes StarterPlayerScripts and StarterCharacterScripts.
+
+SoundService:
+- Audio playback configuration and sound groups.
+- Works with Sound objects and audio APIs.
+
+Teams:
+- Team objects and team assignment behavior.
+- Team-based spawn and gameplay systems may integrate with Teams.
+
+RunService:
+- Exposes events and properties related to engine run state and frame phases.
+- Common events include PreRender, PreSimulation, PostSimulation, Heartbeat, and
+  Stepped where applicable; use current API reference for exact availability.
+- IsClient(), IsServer(), and IsStudio() help identify execution context.
+
+UserInputService:
+- Client-side input information for keyboard, mouse, touch, and gamepad.
+- Use ContextActionService or newer input-action systems where suitable for binding.
+- Never trust client input as proof of an authorized game action.
+
+TweenService:
+- Creates interpolated property animations (tweens).
+- Useful for UI transitions, doors, and simple visual motion.
+- Tweens are not a replacement for physics constraints.
+
+CollectionService:
+- Manages tags on Instances.
+- Useful for identifying groups of objects without relying on names or deep paths.
+- Tags can be used by scripts and editor workflows.
+
+DataStoreService:
+- Persistent storage across sessions and places in an experience.
+- Server-only access.
+- Use UpdateAsync for safe read-modify-write patterns where appropriate.
+- Respect request budgets, throttling, serialization constraints, and failure cases.
+- Studio API access must be enabled intentionally and should use a test experience
+  to avoid modifying production data.
+
+HttpService:
+- JSON encode/decode and HTTP request capabilities subject to platform settings,
+  permissions, and policy.
+- Keep secrets on the server. Validate remote API responses and handle timeouts.
+- Do not expose API keys in replicated scripts.
+
+MarketplaceService:
+- Product/purchase and marketplace-related APIs.
+- Server must validate purchase completion and grant entitlements securely.
+- Follow current monetization policy and official purchase-process documentation.
+
+TeleportService:
+- Teleports players between places/servers within supported experience workflows.
+- Test published experiences and handle failure/teleport lifecycle events.
+- Do not assume ordinary local Studio sessions fully reproduce production teleport.
+
+MemoryStoreService:
+- Ephemeral, high-throughput shared data structures for temporary cross-server state.
+- Useful for matchmaking queues, short-lived coordination, and caches.
+- Not a replacement for durable DataStore persistence.
+
+MessagingService:
+- Publishes/subscribes messages across servers in an experience.
+- Delivery is not a durable message queue; design for transient delivery and limits.
+- Validate message shape and handle failures.
+
+8. PHYSICS ENGINE
+=================
+
+8.1 Public model
+----------------
+[DOCUMENTED] Roblox describes its physics as a rigid-body physics engine. BaseParts
+are subject to physical forces when not Anchored. Assemblies are one or more parts
+connected by rigid constraints or motors. Attachments and constraints form mechanisms.
+
+8.2 Gravity and forces
+---------------------
+Workspace.Gravity defines the gravity acceleration applied to physical assemblies
+in the world. Forces, impulses, velocity properties, and constraints affect motion.
+Use physics APIs for physically plausible motion; use CFrame movement for deliberate
+kinematic positioning where appropriate.
+
+8.3 Collision detection and response
+------------------------------------
+Collision detection determines whether physical shapes contact or overlap. Collision
+response resolves physical interaction according to mass, velocity, friction,
+elasticity, constraints, and collision filtering. The precise algorithms and solver
+internals are proprietary and are not specified here.
+
+CanCollide, CanTouch, and CanQuery serve different purposes:
+- CanCollide: physical collision behavior.
+- CanTouch: touch event participation.
+- CanQuery: spatial query participation.
+
+Collision groups let developers define which categories of parts collide. Use
+PhysicsService collision-group APIs and configure them deliberately.
+
+8.4 Rigid bodies, assemblies, and anchoring
+-------------------------------------------
+A BasePart can be an assembly by itself. Connected parts may form a larger assembly.
+Anchored parts are not ordinarily moved by physics and have server ownership.
+Unanchored assemblies are physically simulated. Mass, center of mass, and connected
+constraints affect assembly behavior.
+
+8.5 Density, friction, elasticity
+---------------------------------
+CustomPhysicalProperties can configure:
+- Density: contributes to mass for a given volume.
+- Friction: affects resistance to sliding.
+- Elasticity: affects bounce response.
+- FrictionWeight and ElasticityWeight: influence how material values combine.
+
+These are physical parameters, not visual material settings.
+
+8.6 Constraints, welds, and attachments
+---------------------------------------
+Attachment:
+- Defines a local position/orientation frame on a parent BasePart.
+- Serves as a connection point for constraints.
+
+WeldConstraint:
+- Keeps two parts rigidly connected.
+- Useful for building a rigid assembly.
+
+Other constraints:
+- HingeConstraint: rotational hinge-like movement.
+- RopeConstraint: distance/rope behavior.
+- SpringConstraint: spring-like behavior.
+- AlignPosition / AlignOrientation: alignment control.
+- BallSocketConstraint: angular freedom around a joint.
+- Other constraints support motors, sliders, and mechanical systems.
+
+Motor6D:
+- A joint used extensively in character rigs and animation.
+
+8.7 Raycasting
+--------------
+Example:
+    local Workspace = game:GetService("Workspace")
+    local origin = Vector3.new(0, 10, 0)
+    local direction = Vector3.new(0, -20, 0)
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = {}
+
+    local result = Workspace:Raycast(origin, direction, params)
+    if result then
+        print(result.Instance.Name, result.Position, result.Normal)
+    end
+
+A raycast is a query, not a physical body. It can be used for ground checks, line of
+sight, and interaction detection. Configure filters and collision groups intentionally.
+
+8.8 Network ownership
+---------------------
+Roblox distributes some physics simulation between server and clients. The server
+owns anchored BaseParts. Unanchored parts may be automatically assigned to nearby
+clients, or developers can set ownership using BasePart:SetNetworkOwner() from the
+server. This can improve responsiveness and distribute computation.
+
+Security consequence: a client that owns a part has authority over its physics
+simulation. The server cannot blindly trust client-owned movement or touch events.
+Validate movement, speed, distance, damage, and gameplay consequences server-side.
+
+9. RENDERING ENGINE AND VISUAL SYSTEMS
+======================================
+
+9.1 Scene rendering
+------------------
+The renderer displays geometry from a camera viewpoint. Scene inputs include:
+- Parts, MeshParts, terrain, models, and other renderable objects.
+- Material and texture data.
+- Lighting and environment settings.
+- Shadows and supported reflections.
+- Atmosphere, sky, and post-processing.
+- Camera projection and viewport dimensions.
+
+The exact renderer implementation, shader architecture, scheduling, and GPU resource
+management are not fully public. Device capabilities and quality settings affect
+available visual features and performance.
+
+9.2 Meshes, materials, and textures
+-----------------------------------
+MeshParts display imported or platform-supported mesh geometry. Materials define
+surface appearance and physical/visual characteristics. Textures, decals, SurfaceAppearance,
+and related assets provide image-based detail. UV mapping associates 2D texture
+coordinates with 3D surfaces; imported mesh workflows should preserve valid UVs.
+
+9.3 Lighting and shadows
+------------------------
+Lighting controls global illumination settings such as brightness, ambient color,
+time of day, and technology mode where exposed. Lights such as PointLight, SpotLight,
+and SurfaceLight add localized illumination. Shadow behavior depends on light,
+object settings, quality, and platform support.
+
+9.4 Sky, Atmosphere, and post-processing
+----------------------------------------
+Sky configures skybox appearance. Atmosphere contributes haze, color, and distance
+effects. Post-processing effects can include BloomEffect, BlurEffect, ColorCorrectionEffect,
+DepthOfFieldEffect, and SunRaysEffect. Use effects selectively: excessive blur,
+bloom, particles, transparent layers, and dynamic lights can harm readability and
+performance.
+
+9.5 Camera projection
+---------------------
+A perspective camera projects 3D points to a 2D image, making distant objects appear
+smaller. FieldOfView controls the view angle in supported camera modes. The runtime
+Camera CFrame determines position/orientation; ViewportSize describes the rendered
+pixel area. Camera scripts run on the client.
+
+9.6 Performance
+---------------
+- Reduce unnecessary part count and excessive detail.
+- Prefer efficient meshes and appropriate collision fidelity.
+- Limit expensive transparent layers and particle counts.
+- Use streaming for large worlds where suitable.
+- Avoid unnecessary per-frame script work.
+- Profile on representative devices, not only a high-end development PC.
+- Test multiple graphics quality levels and mobile hardware.
+
+10. TERRAIN EDITOR
+==================
+
+10.1 Terrain representation
+----------------------------
+Roblox Terrain is a voxel-based terrain system. It represents a continuous landscape
+using material and occupancy information on a 3D grid. It is distinct from ordinary
+BasePart geometry.
+
+10.2 Create tools
+-----------------
+Terrain Editor's Create tools include workflows such as:
+- Import: apply a heightmap and optional colormap to a region.
+- Generate: create terrain using available generation controls.
+- Clear: remove terrain in a selected region.
+
+10.3 Edit tools
+---------------
+Common editing operations include:
+- Draw: add terrain using a brush.
+- Sculpt: raise/lower terrain.
+- Smooth: reduce abrupt changes.
+- Flatten: create a more level region.
+- Paint: apply or replace terrain materials.
+- Fill: fill a selected region with a material.
+- Erode: create erosion-like terrain shaping where available.
+- Water: create or edit water regions.
+
+Brush settings can include shape (sphere, box, cylinder), size, height, pivot,
+snapping, and plane lock. Current tool labels/options can vary with terrain feature
+updates.
+
+10.4 Regions and rendering
+--------------------------
+Terrain operations work in defined regions. Large edits can affect performance and
+should be tested incrementally. Terrain rendering integrates with lighting, materials,
+water, and the camera. Custom terrain materials have specific platform limits and
+should be checked in the current official guide.
+
+11. CHARACTER AND ANIMATION SYSTEM
+==================================
+
+11.1 Rig Builder and character rigs
+-----------------------------------
+Rig Builder inserts supported character rigs for animation and testing. Common rig
+types:
+- R6: classic six-part character structure.
+- R15: more articulated fifteen-part body structure with additional joints.
+
+The exact body part/joint structure differs. Choose a rig compatible with the
+experience's character setup and animation target.
+
+11.2 Humanoid, Animator, and joints
+----------------------------------
+Humanoid provides character-oriented behavior such as movement states, health,
+and rig interaction. Animator loads and plays Animation objects. Motor6D joints
+connect rig parts and are commonly driven by animation. Bones support skinned
+mesh deformation workflows.
+
+11.3 Animation Editor
+---------------------
+The Animation Editor provides:
+- Timeline and track display.
+- Keyframes at selected times.
+- Poses for rig joints/bones.
+- Scrubbing and playback.
+- Animation length and loop controls.
+- Export/publish workflow for animation assets.
+
+A keyframe records pose/property state at a time. The animation system interpolates
+between keyframes according to supported interpolation behavior. The editor's exact
+timeline controls can change.
+
+11.4 Animation tracks, blending, priorities
+-------------------------------------------
+An AnimationTrack is a runtime playback instance created through an Animator.
+Tracks can be played, paused, stopped, adjusted in speed/weight, and blended.
+AnimationPriority determines precedence among tracks such as idle, movement, action,
+and higher-priority actions. Weights blend contributions. Avoid assuming a track
+overrides every joint in all cases; animation masks and rig compatibility matter.
+
+Example:
+    local humanoid = script.Parent:WaitForChild("Humanoid")
+    local animator = humanoid:WaitForChild("Animator")
+
+    local animation = Instance.new("Animation")
+    animation.AnimationId = "rbxassetid://0000000000" -- replace with your own asset ID
+
+    local track = animator:LoadAnimation(animation)
+    track.Priority = Enum.AnimationPriority.Action
+    track:Play()
+
+The placeholder ID is not a real published animation. Use an animation you own or
+have permission to use.
+
+11.5 Publishing animations
+--------------------------
+Publish through the Animation Editor's supported publish/export workflow. Animation
+assets are associated with creator ownership/permissions and may require experience
+or group ownership alignment. Verify the asset is permitted for the experience that
+uses it. Keep the asset ID and ownership context documented.
+
+12. GUI EDITOR AND ROBLOX UI SYSTEM
+===================================
+
+12.1 GUI hierarchy
+------------------
+ScreenGui is a container for on-screen interface elements, commonly parented to
+StarterGui so it is copied into PlayerGui for each player. Common GuiObjects:
+- Frame: rectangular container.
+- TextLabel: displays text.
+- TextButton: clickable text control.
+- ImageLabel: displays an image.
+- ImageButton: clickable image control.
+- ScrollingFrame: scrollable content region.
+
+12.2 Layout and styling objects
+-------------------------------
+UIListLayout:
+- Arranges children in a list along a configured direction and alignment.
+
+UIGridLayout:
+- Arranges children in a grid.
+
+UICorner:
+- Controls rounded corners.
+
+UIStroke:
+- Adds an outline.
+
+UIGradient:
+- Applies a color/transparency gradient.
+
+UIScale:
+- Scales a GUI subtree.
+
+Other useful UI components include UIPadding, UIAspectRatioConstraint,
+UISizeConstraint, and UITextSizeConstraint.
+
+12.3 Position, Size, AnchorPoint, and ZIndex
+--------------------------------------------
+UDim2 combines scale and offset values for X and Y:
+    UDim2.new(xScale, xOffset, yScale, yOffset)
+Scale is relative to the parent dimension; offset is in pixels.
+AnchorPoint determines which point of the object is aligned to Position.
+ZIndex controls draw ordering within supported GUI layering rules.
+DisplayOrder on ScreenGui affects ordering among ScreenGuis.
+
+Use scale for responsive layout and offset for precise spacing. Use constraints and
+automatic layout objects rather than hardcoding every element's pixel coordinates.
+
+12.4 Responsive and touch UI
+----------------------------
+- Test multiple aspect ratios and device resolutions.
+- Use safe-area-aware placement for mobile controls.
+- Ensure buttons are large enough for touch.
+- Avoid relying on hover-only interactions.
+- Support keyboard, gamepad, and touch where relevant.
+- Use scrolling containers for long content.
+- Check text wrapping, localization, and UI scaling.
+- Device Simulator can emulate screen dimensions, density, and touch input.
+
+12.5 GUI scripting example
+--------------------------
+    local button = script.Parent:WaitForChild("TextButton")
+    local label = script.Parent:WaitForChild("StatusLabel")
+
+    button.Activated:Connect(function()
+        label.Text = "Button activated"
+    end)
+
+Activated supports multiple input types better than mouse-only click events for
+common UI controls. For important gameplay actions, send a request to the server
+and let the server validate it.
+
+13. AUDIO SYSTEM
+================
+
+13.1 Sound objects and assets
+-----------------------------
+Sound objects reference audio assets and expose playback properties such as
+SoundId, Volume, PlaybackSpeed, Looped, TimePosition, and Playing. Exact property
+availability depends on the class/API version and current audio system.
+
+13.2 SoundService and SoundGroup
+-------------------------------
+SoundService provides global audio configuration and playback-related controls.
+SoundGroup organizes sounds so a shared volume/effect setting can be applied to
+multiple Sound objects. Sounds can be grouped by music, ambience, UI, and effects.
+
+13.3 Spatial audio
+------------------
+A sound parented to a 3D object or configured with supported emitter/listener
+behavior can be spatialized so perceived volume and direction respond to distance
+and listener position. Non-spatial UI/music playback is typically configured
+differently. Audio API evolution means creators should consult current audio docs
+for newer AudioPlayer, AudioEmitter, AudioListener, and wire-based workflows.
+
+13.4 Playback and scripting
+---------------------------
+    local sound = workspace:WaitForChild("AmbientSound")
+    sound.Looped = true
+    sound.Volume = 0.35
+    sound:Play()
+
+Use audio assets you own or are authorized to use. Respect moderation, asset
+permissions, and experience audio privacy settings. Avoid starting many duplicate
+sounds on every frame; reuse and manage sound instances.
+
+14. TOOLBOX, CREATOR STORE, AND ASSET MANAGER
+=============================================
+
+14.1 Toolbox
+------------
+Toolbox is accessible through the Home tab or Window menu. It includes Creator Store,
+Inventory, Recent, and Creations areas in current documented workflows. It can
+contain models, images, meshes, audio, plugins, videos, fonts, and other supported
+asset categories from Roblox and community creators.
+
+Before inserting a community model:
+- Inspect its hierarchy and scripts.
+- Review creator and asset information.
+- Remove unwanted or unexpected scripts.
+- Verify permissions and licensing/usage conditions.
+- Test in a separate copy when uncertain.
+
+14.2 Asset Manager
+------------------
+Asset Manager focuses on assets imported into the currently opened game. It supports
+organizing and importing images, meshes, audio, and other asset types. Toolbox is
+broader and can show assets across the creator's inventory and Creator Store.
+
+14.3 Importing and publishing
+-----------------------------
+The 3D Importer supports importing models from external content-creation tools.
+Check scale, orientation, mesh structure, texture references, collision fidelity,
+and performance after import. Importing does not automatically mean an asset is
+published or available to every experience.
+
+Asset IDs identify Roblox-hosted assets. A typical reference format is:
+    rbxassetid://ASSET_ID
+Use the numeric ID assigned by Roblox, and ensure the experience has permission to
+use the asset.
+
+14.4 Packages
+-------------
+Packages bundle reusable objects and can support updates across copies. They are
+useful for shared systems, kits, and repeated level components. Understand package
+ownership, permissions, version updates, and whether local edits are allowed before
+propagating updates.
+
+14.5 Asset permissions and Creator Store
+----------------------------------------
+Asset availability can depend on creator/group ownership, privacy, moderation,
+experience permissions, and asset type. Creator Store provides discovery and
+insertion of assets. Creator Dashboard provides broader creation and asset management.
+Never assume an asset is usable merely because it appears in search results.
+
+15. NETWORKING, REPLICATION, AND SECURITY
+=========================================
+
+15.1 Client-server architecture
+-------------------------------
+Roblox experiences use a client-server model:
+- Server: authoritative coordinator for shared game state and trusted decisions.
+- Client: each player's local runtime, input, camera, and UI.
+- Replication: engine-managed synchronization of eligible Instances and properties.
+- Remotes: explicit application-level communication between client and server.
+
+A simplified model:
+
+             +----------------------+
+             |       SERVER         |
+             | game rules, state,   |
+             | validation, saves    |
+             +----------+-----------+
+                        |
+              replication / remotes
+             /          |           \
+      +----------+ +----------+ +----------+
+      | Client A | | Client B | | Client C |
+      | input/UI | | input/UI | | input/UI |
+      +----------+ +----------+ +----------+
+
+15.2 Replication
+----------------
+Server changes to replicated Instances, properties, attributes, and tags generally
+replicate to clients. Client-only changes generally do not replicate to the server.
+Physics for client-owned parts is a notable exception in the sense that the client
+simulates and reports physics state for those parts. Replication behavior is subject
+to object location, streaming, ownership, and engine rules.
+
+ReplicatedStorage is visible to server and clients. ServerScriptService and
+ServerStorage are server-only containers. Do not store secrets in replicated
+containers or LocalScripts.
+
+15.3 RemoteEvent and RemoteFunction
+-----------------------------------
+RemoteEvent:
+- Asynchronous one-way message.
+- FireServer: client to server.
+- FireClient: server to one client.
+- FireAllClients: server to all clients.
+- Does not yield waiting for a return value.
+
+RemoteFunction:
+- Two-way request/response.
+- InvokeServer / OnServerInvoke for client-to-server.
+- InvokeClient / OnClientInvoke for server-to-client, but client invocation has
+  reliability and security risks and should be avoided where an event is sufficient.
+- Caller yields while waiting for the response.
+
+UnreliableRemoteEvent:
+- One-way communication for frequent, non-critical data where loss/reordering is
+  acceptable.
+
+15.4 BindableEvent and BindableFunction
+---------------------------------------
+BindableEvent communicates asynchronously between scripts on the same side of the
+client-server boundary. BindableFunction supports a function-style request/response
+between scripts on the same side. Bindables do not cross the network boundary.
+
+15.5 Secure remote handling
+---------------------------
+The server must treat client arguments as untrusted. Validate:
+- Types and allowed value ranges.
+- Player permissions and ownership.
+- Cooldowns and rate limits.
+- Distance and line of sight where relevant.
+- State transitions and whether an action is currently legal.
+- Item prices, rewards, damage, and currency on the server.
+- Whether referenced Instances are valid and belong to the expected context.
+
+Bad pattern:
+    Remote.OnServerEvent:Connect(function(player, amount)
+        player.leaderstats.Coins.Value += amount -- trusts client-supplied amount
+    end)
+
+Safer conceptual pattern:
+    Remote.OnServerEvent:Connect(function(player, requestedItem)
+        if typeof(requestedItem) ~= "string" then
+            return
+        end
+
+        local price = ServerPrices[requestedItem]
+        if not price then
+            return
+        end
+
+        local coins = getServerCoins(player)
+        if coins < price then
+            return
+        end
+
+        -- Deduct and grant using server-owned state.
+    end)
+
+ServerPrices and getServerCoins are illustrative server-side values/functions that
+must be implemented by the experience. The important rule is that the client requests
+an action; the server independently decides whether it is valid.
+
+16. TESTING AND DEBUGGING
+=========================
+
+16.1 Play, Run, Test Here
+-------------------------
+Current documented playtest modes:
+- Test (F5): starts simulation and inserts a player character.
+- Test Here: starts simulation with the character near the current camera position.
+- Run (F8): starts simulation without inserting a player character.
+- Stop (Shift+F5): ends simulation and restores the editing state.
+- Pause/Resume: pauses/resumes simulation where supported.
+
+16.2 Server and player testing
+------------------------------
+Use Start Server and Start Player or the current multi-client controls to simulate
+multiple players. Test server and client views separately. Check join/leave, replication,
+remote events, character spawning, ownership, and race conditions.
+
+16.3 Device and network simulation
+----------------------------------
+Device Simulator previews device screen size, density, keyboard, and touch input.
+Controller Emulator supports gamepad and other input devices. Network Simulator
+can introduce latency, jitter, and packet loss for testing network-sensitive systems.
+
+16.4 Output and debugger
+------------------------
+Use Output to inspect print/warn/errors. Use breakpoints, stepping, variable
+inspection, and call stack to locate code paths. Reproduce bugs with the same
+server/client conditions as the original issue.
+
+16.5 MicroProfiler and performance stats
+----------------------------------------
+MicroProfiler helps identify time spent across frame work and engine/script tasks.
+Performance statistics expose frame rate, memory, network, and other metrics depending
+on current tools. Use them to compare before/after measurements under repeatable
+conditions. Avoid optimizing based on a single noisy measurement.
+
+16.6 Testing checklist
+----------------------
+- Test a clean server and multiple clients.
+- Test respawn, disconnect, reconnect, and late join.
+- Test slow network conditions.
+- Test touch, keyboard, and gamepad if supported.
+- Test lower graphics quality and weaker devices.
+- Test DataStore failure and throttling paths.
+- Test unauthorized remote requests.
+- Test asset permissions and moderation outcomes.
+- Verify no critical errors or warnings remain unexplained.
+
+17. PLUGINS AND EXTENSIONS
+==========================
+
+17.1 Plugin architecture
+------------------------
+A Studio plugin is a developer-authored extension that runs in Studio's plugin
+environment and exposes tools or custom UI. Plugins can create toolbar buttons,
+menus, and dockable widgets. Plugin APIs are not the same as ordinary in-experience
+game APIs.
+
+17.2 Installing and managing plugins
+------------------------------------
+Plugins can be discovered through the Creator Store/Toolbox or other supported
+Roblox workflows. Install only plugins from sources you trust. Review creator,
+permissions, update history, and behavior. Disable or uninstall plugins that are
+unneeded or suspicious.
+
+17.3 Toolbar buttons and widgets
+-------------------------------
+Plugins can create a toolbar and buttons using plugin APIs. A button can toggle a
+DockWidgetPluginGui. DockWidgetPluginGui provides a dockable/resizable Studio window.
+The widget can contain GuiObjects such as Frames, TextLabels, and buttons.
+
+Conceptual plugin flow:
+1. Plugin initializes in Studio.
+2. Plugin creates toolbar/button.
+3. User activates the button.
+4. Plugin shows or hides its dockable widget.
+5. Widget interaction invokes plugin logic.
+6. Plugin reads or edits supported Studio objects through documented APIs.
+
+17.4 Minimal plugin example
+---------------------------
+    local toolbar = plugin:CreateToolbar("Example Tools")
+    local button = toolbar:CreateButton(
+        "OpenPanel",
+        "Open the example panel",
+        ""
+    )
+
+    local widgetInfo = DockWidgetPluginGuiInfo.new(
+        Enum.InitialDockState.Right,
+        false,
+        false,
+        320,
+        240,
+        200,
+        150
+    )
+
+    local widget = plugin:CreateDockWidgetPluginGuiAsync(
+        "ExamplePanel",
+        widgetInfo
+    )
+    widget.Title = "Example Panel"
+
+    button.Click:Connect(function()
+        widget.Enabled = not widget.Enabled
+    end)
+
+This is a structural example. Check the current Plugin API for exact constructor
+signatures, capabilities, and permission requirements before production use.
+
+17.5 Plugin safety
+------------------
+A plugin executes code in the Studio authoring environment and may have broad access
+to project content through its APIs. Treat plugins as software dependencies. Do not
+install unknown plugins simply because they promise free assets, currency, or
+unrealistic capabilities.
+
+18. PROJECT MANAGEMENT, SAVING, AND PUBLISHING
+==============================================
+
+18.1 Experience and place
+-------------------------
+An experience is the overall Roblox game product. It can contain one or more places.
+A place contains a DataModel for a portion of the experience, including its world,
+scripts, lighting, and other objects. A starting place is loaded when players first
+join; additional places can represent maps, lobbies, dungeons, or other areas.
+
+18.2 New experience
+------------------
+Create a new experience from Studio's start/new workflow and choose a template or
+baseplate. Save locally or publish to Roblox. Configure the experience name,
+description, icon, access, and other settings in supported Studio/Creator Dashboard
+workflows.
+
+18.3 Local files and cloud saving
+---------------------------------
+Studio supports local place files and Roblox cloud-hosted places. Local files are
+useful for offline editing and backups. Cloud saving allows collaboration and
+publishing. Keep independent backups before major changes.
+
+18.4 Save versus Publish
+------------------------
+Save stores the current work in the relevant local/cloud editing context. Publish
+updates the Roblox-hosted version used by players, subject to release settings and
+permissions. Do not assume saving locally publishes changes to players.
+
+18.5 Version History
+--------------------
+Version History tracks saved and published place versions and supports notes,
+search/filtering, collaborator tracking, and restoring prior versions. Use meaningful
+version notes for milestones and releases. Confirm the correct place before reverting.
+
+18.6 Multiple places and TeleportService
+----------------------------------------
+A multi-place experience separates content into places. TeleportService moves players
+between places or servers under supported conditions. Use server-side teleport
+workflows, handle failure, and test published experiences.
+
+18.7 Creator Dashboard and permissions
+---------------------------------------
+Creator Dashboard manages experience configuration, analytics, monetization,
+assets, and other creator controls. Access depends on ownership and group roles.
+Permissions can distinguish play, edit, and publish capabilities.
+
+18.8 Team Create and collaboration
+----------------------------------
+Team Create enables multiple creators to work on an experience. Collaboration tools
+show live collaborators and support shared editing. Collaborative sessions may
+autosave to the cloud. Version History and script history help inspect and recover
+changes. Coordinate large edits and avoid reverting while collaborators are actively
+editing unless the team has agreed on a safe procedure.
+
+19. HIGH-LEVEL TECHNICAL ARCHITECTURE
+====================================
+
+19.1 Conceptual architecture
+----------------------------
+The following is a public-behavior model, not a private implementation diagram.
+
++-----------------------------------------------------------------------+
+|                         ROBLOX STUDIO                                |
+|                                                                       |
+|  +--------------------- Editor UI -------------------------------+   |
+|  | Ribbon / Menus | Explorer | Properties | Viewport | Editors    |   |
+|  | Toolbox | Asset Manager | Terrain | Animation | Output         |   |
+|  +-----------------------------+---------------------------------+   |
+|                                |                                     |
+|                     authoring operations                             |
+|                                v                                     |
+|  +------------------------- DataModel ----------------------------+  |
+|  | Services, Instances, hierarchy, properties, attributes, tags   |  |
+|  +----+----------------+----------------+--------------------+-----+  |
+|       |                |                |                    |        |
+|       v                v                v                    v        |
+|   Scene/Render      Physics         Script source         Asset refs  |
+|   geometry/light   assemblies       and modules           and media   |
+|       |                |                |                    |        |
+|       +----------------+----------------+--------------------+        |
+|                                |                                     |
+|                       Playtest/runtime                               |
++--------------------------------+--------------------------------------+
+                                 |
+                         simulation boundary
+                                 v
++-----------------------------------------------------------------------+
+|                         ROBLOX ENGINE                                 |
+|                                                                       |
+|  DataModel + services | Luau runtime | Scheduler | Physics | Render  |
+|  Animation | Audio | GUI | Replication | Networking | Diagnostics    |
++-------------------------------+---------------------------------------+
+                                |
+                         server/client network
+                                v
+               +----------------+----------------+
+               |                                 |
+          +----v-----+                      +----v-----+
+          |  Server  |<---- remotes ------->| Clients  |
+          | authority|                      | UI/input |
+          | data     |<--- replication ---->| rendering|
+          +----+-----+                      +----------+
+               |
+        platform cloud APIs
+               v
++-----------------------------------------------------------------------+
+| Data stores | Memory stores | Messaging | Asset delivery | Publishing|
+| Teleport | Marketplace | Creator services | Open Cloud (where used)  |
++-----------------------------------------------------------------------+
+
+19.2 Editor UI architecture
+---------------------------
+[CONCEPTUAL] Editor panels are views/controllers over the open project and Studio
+commands. Explorer presents hierarchy; Properties inspects selection; the viewport
+presents spatial content; specialized editors provide task-specific interfaces.
+User operations update the editing DataModel through supported editor operations.
+
+19.3 Explorer and DataModel
+---------------------------
+The DataModel is the common object graph exposed to Luau and represented visually
+in Explorer. Instance parenting organizes objects and can affect lifecycle,
+replication, and script execution. The exact editor synchronization implementation
+is private; the public contract is the visible hierarchy and Instance API.
+
+19.4 Property inspection and scene management
+----------------------------------------------
+Properties reflects the selected Instance's exposed properties. The scene/viewport
+reflects renderable objects and environment state. Transform operations update
+Instance transforms, while grouping and pivots provide model-level editing behavior.
+
+19.5 Rendering and physics
+--------------------------
+Rendering consumes scene geometry, material, lighting, and camera state to produce
+the viewport/player image. Physics simulates unanchored assemblies and constraints.
+They interact through transforms and simulation state, but their internal scheduling
+and solver architecture should not be guessed.
+
+19.6 Scripting and Luau runtime
+-------------------------------
+Script source is associated with Script, LocalScript, and ModuleScript Instances.
+At runtime, eligible scripts execute in server/client Luau environments and call
+engine APIs. Task scheduling and event signals coordinate asynchronous work.
+The Luau language/runtime is publicly documented, but production engine integration
+details are not all public.
+
+19.7 Animation, audio, and GUI
+------------------------------
+Animation uses rigs, joints/bones, Animator, Animation objects, and tracks.
+Audio uses Sound and newer audio objects/services to produce playback and spatial
+sound. GUI objects form a 2D hierarchy rendered for each player. These systems are
+scriptable and replicate according to their object/context rules.
+
+19.8 Networking and cloud services
+----------------------------------
+Replication synchronizes supported server-owned state. Remotes carry explicit
+application messages. DataStoreService persists experience data; MemoryStoreService
+supports temporary cross-server state; MessagingService sends cross-server messages.
+Marketplace, teleport, HTTP, and other services expose platform functionality subject
+to permissions and policy.
+
+19.9 Asset pipeline and serialization
+--------------------------------------
+[CONCEPTUAL] Creator assets are imported or created, assigned asset identifiers,
+stored/published through Roblox creator workflows, and referenced by places.
+Place saving serializes the DataModel into a saved place version. Cloud publishing
+updates the hosted place. Roblox does not publicly disclose every internal binary
+format, compression method, content-delivery implementation, or database schema.
+Do not claim a specific private serialization layout.
+
+19.10 Testing, debugging, and publishing flow
+---------------------------------------------
+Authoring changes -> Save checkpoint -> Run local simulation -> inspect Output/
+Debugger -> test multiple clients/devices/network conditions -> fix -> save with
+notes -> publish -> monitor live experience -> use Version History if rollback is
+needed.
+
+20. COMPLETE WORKFLOWS
+======================
+
+20.1 Create a new experience
+----------------------------
+1. Launch Roblox Studio and sign in.
+2. Choose New and select a template such as Baseplate.
+3. Inspect the default DataModel in Explorer.
+4. Rename the place/experience appropriately.
+5. Save locally or use the publish workflow to create the cloud experience.
+6. Configure title, description, access, and supported experience settings.
+7. Create a backup/version checkpoint before substantial changes.
+
+20.2 Create objects
+-------------------
+1. Open Explorer.
+2. Hover over Workspace and click the insert (+) control, or use the context menu.
+3. Insert a Part, Model, Folder, or other required Instance.
+4. Rename it clearly.
+5. Move/rotate/scale it in the viewport.
+6. Organize it under a meaningful Model or Folder.
+7. Set Anchored and collision properties intentionally.
+8. Test in Play mode.
+
+20.3 Edit object properties
+---------------------------
+1. Select an object in Explorer or the viewport.
+2. Open Properties.
+3. Expand the relevant section.
+4. Edit a value such as Color, Material, Size, Anchored, or CanCollide.
+5. Confirm the viewport reflects the change.
+6. Test runtime behavior; editor appearance alone does not prove gameplay behavior.
+
+20.4 Organize Explorer
+---------------------
+1. Create folders for logical categories (Map, Props, NPCs, Remotes, Shared).
+2. Group transformable assemblies into Models.
+3. Keep server-only scripts in ServerScriptService/ServerStorage.
+4. Keep shared modules/remotes/assets in ReplicatedStorage only when clients need
+   access.
+5. Keep player UI templates in StarterGui.
+6. Use consistent names and avoid scripts that depend on fragile deep paths.
+7. Recheck script execution after reparenting.
+
+20.5 Create a server Script
+---------------------------
+1. In Explorer, select ServerScriptService.
+2. Insert a Script.
+3. Rename it, for example, PlayerJoinHandler.
+4. Add:
+       local Players = game:GetService("Players")
+       Players.PlayerAdded:Connect(function(player)
+           print(player.Name .. " joined the server")
+       end)
+5. Press F5 and inspect Output.
+6. Confirm the script is in an eligible server location.
+
+20.6 Create a LocalScript
+-------------------------
+1. Select StarterPlayer > StarterPlayerScripts.
+2. Insert a LocalScript.
+3. Add:
+       local Players = game:GetService("Players")
+       local player = Players.LocalPlayer
+       print("Client ready:", player.Name)
+4. Press F5 and inspect the client Output context.
+5. Keep client code focused on input, camera, and presentation.
+
+20.7 Create and use a ModuleScript
+----------------------------------
+1. Insert a ModuleScript in a container accessible to its intended callers.
+2. Return a table or another useful value:
+       local Settings = {
+           RoundLength = 120,
+           IntermissionLength = 15,
+       }
+       return Settings
+3. In a server Script:
+       local ReplicatedStorage = game:GetService("ReplicatedStorage")
+       local Settings = require(ReplicatedStorage.Shared.Settings)
+       print(Settings.RoundLength)
+4. Keep server-only modules outside replicated containers.
+5. Remember module state is separate in server and client environments.
+
+20.8 Create a GUI
+-----------------
+1. Insert ScreenGui under StarterGui.
+2. Insert Frame under ScreenGui.
+3. Add TextLabel and TextButton under Frame.
+4. Use AnchorPoint, Position, Size, and UIListLayout for responsive layout.
+5. Add UICorner/UIStroke/UIGradient if needed.
+6. Add a LocalScript for local presentation/input.
+7. Use Activated for button interaction.
+8. For important game actions, send a RemoteEvent request and validate on the server.
+9. Test with Device Simulator and multiple aspect ratios.
+
+20.9 Build a map
+----------------
+1. Establish scale and gameplay paths before decorating.
+2. Use Parts and Models for modular geometry.
+3. Anchor static geometry.
+4. Use collision groups for intended interactions.
+5. Add SpawnLocations and gameplay markers.
+6. Add lighting, atmosphere, sky, and effects.
+7. Use meshes/assets where they improve quality without excessive cost.
+8. Test navigation, visibility, collisions, and performance.
+
+20.10 Create terrain
+--------------------
+1. Open Terrain Editor from Home or the Window/3D tools area.
+2. Choose Create > Generate or Import for a starting landscape.
+3. Define the region and terrain settings.
+4. Use Draw/Sculpt to shape landforms.
+5. Smooth and Flatten paths/building areas.
+6. Paint terrain materials.
+7. Add water where needed.
+8. Use erosion or other available tools for natural variation.
+9. Test collision, player movement, and rendering.
+10. Save a version checkpoint.
+
+20.11 Create an animation
+-------------------------
+1. Insert a supported R6/R15 rig with Rig Builder.
+2. Open Animation Editor and select the rig.
+3. Create an animation and set its length.
+4. Move the timeline playhead to a time.
+5. Pose joints/bones and insert keyframes.
+6. Repeat at later times.
+7. Preview, adjust timing, and set loop behavior.
+8. Publish the animation under the appropriate creator identity.
+9. Use its asset ID in an Animator workflow.
+10. Test with the actual target rig.
+
+20.12 Add audio
+---------------
+1. Import or select an audio asset you are permitted to use.
+2. Insert a Sound or supported audio object.
+3. Set SoundId/asset reference and Volume.
+4. Configure Looped and playback behavior.
+5. Parent spatial sounds to an appropriate 3D object or configure supported emitters.
+6. Organize sounds with SoundGroup.
+7. Trigger playback from scripts.
+8. Test distance, mix, volume, and device performance.
+
+20.13 Implement physics
+-----------------------
+1. Create parts and set Anchored appropriately.
+2. Configure CanCollide, CanTouch, CanQuery, and collision groups.
+3. Add Attachments to define connection frames.
+4. Add constraints such as WeldConstraint or HingeConstraint.
+5. Configure mass/friction/elasticity where needed.
+6. Test the mechanism in Play mode.
+7. Check network ownership in multi-client tests.
+8. Validate server-side consequences of client-owned physics.
+
+20.14 Create multiplayer functionality
+--------------------------------------
+1. Decide which state is authoritative on the server.
+2. Put server rules in ServerScriptService.
+3. Put only shared remotes/modules/assets in ReplicatedStorage.
+4. Create RemoteEvents for one-way requests/notifications.
+5. Connect client input to FireServer.
+6. Validate all arguments and permissions on the server.
+7. Update authoritative state on the server.
+8. Replicate results or FireClient/FireAllClients for presentation.
+9. Test with multiple clients and simulated network delay.
+10. Attempt invalid requests in a controlled test to verify validation.
+
+20.15 Test a game
+-----------------
+1. Use F5 Test for a player simulation.
+2. Use Test Here to spawn near a chosen scene location.
+3. Use F8 Run to simulate without a character.
+4. Use Start Server/Start Player for multi-client behavior.
+5. Use Device Simulator for screen/input testing.
+6. Use Network Simulator for latency/jitter/packet loss.
+7. Inspect Output and performance stats.
+8. Stop with Shift+F5 and verify the editing state remains correct.
+
+20.16 Debug scripts
+------------------
+1. Reproduce the issue reliably.
+2. Read the full Output message and identify script/line.
+3. Add a breakpoint near the failing logic.
+4. Inspect variables and call stack.
+5. Step through the code.
+6. Check script type, RunContext, and parent location.
+7. Check nil references and asynchronous timing.
+8. Check server/client context and remote payload validation.
+9. Fix the root cause and retest in the same scenario.
+10. Remove temporary diagnostics or keep useful warnings.
+
+20.17 Import assets
+------------------
+1. Confirm you have rights to use the source asset.
+2. Open Asset Manager or the Importer.
+3. Select the supported file(s).
+4. Review import options and asset type.
+5. Import and inspect geometry, scale, orientation, textures, and collision.
+6. Organize the asset in the DataModel.
+7. Publish where required and verify permissions.
+8. Test on target devices.
+
+20.18 Save and publish
+----------------------
+1. Save a local backup or cloud checkpoint.
+2. Add version notes describing the change.
+3. Test the exact place being published.
+4. Confirm experience/place identity and publishing permissions.
+5. Use File > Publish or the current Publish workflow.
+6. Enter release/version notes when prompted.
+7. Confirm publication.
+8. Check the live experience and monitor for regressions.
+9. Use Version History to restore a prior version if needed.
+
+21. MASTER FEATURE INVENTORY
+============================
+
+The table uses concise plain-text rows. "Editor" means authoring-time; "Runtime"
+means behavior in a running experience; "Both" means the feature participates in both.
+
+FEATURE                  | PURPOSE                         | LOCATION
+-------------------------|---------------------------------|-----------------------------
+Main window              | Project editing shell           | Studio application
+Title/menu area          | Project and app commands        | Top of window
+Home tab                 | Common creation/edit tools      | Ribbon
+Model tab                | Geometry/model operations       | Ribbon
+Avatar tab               | Rig/avatar workflows            | Ribbon
+UI tab                   | Interface authoring              | Ribbon
+Script tab               | Scripting tools                  | Ribbon
+Test controls            | Start/stop simulation            | Mezzanine/Test
+View tab                 | Panels and viewport controls     | Ribbon
+Plugins tab              | Plugin commands                  | Ribbon
+Explorer                 | Instance hierarchy               | Window panel
+Properties               | Inspect/edit selected Instance   | Window panel
+3D Viewport              | Spatial scene editing            | Main workspace
+Script Editor            | Luau source authoring             | Editor tab/window
+Output                   | Logs, warnings, errors            | Window panel
+Command Bar              | Execute Studio commands           | View/Window
+Toolbox                  | Creator Store and inventory       | Home/Window
+Asset Manager            | Current experience assets         | View/Window
+Terrain Editor           | Voxel terrain editing             | Home/Window
+Animation Editor         | Rig/keyframe animation            | Avatar/Window
+Dockable windows         | Customizable panels                | Studio layout
+Context menus            | Contextual object commands         | Right-click
+DataModel                | Runtime/editor object graph        | Explorer/API
+Instance                 | Base object abstraction            | DataModel/API
+Workspace                | 3D world container                 | Explorer/API
+Players                  | Connected player objects           | Service/API
+Lighting                 | Environment lighting               | Explorer/API
+ReplicatedStorage        | Shared replicated objects          | Explorer/API
+ServerScriptService      | Server scripts                     | Explorer/API
+ServerStorage            | Server-only storage                | Explorer/API
+StarterGui               | Player GUI templates               | Explorer/API
+StarterPlayer            | Player script templates            | Explorer/API
+Luau                     | Roblox scripting language          | Script Editor/runtime
+Script                   | Script source/runtime behavior     | Explorer/runtime
+LocalScript              | Client script                      | Explorer/runtime
+ModuleScript             | Reusable module                     | Explorer/runtime
+Type checker             | Static diagnostics                 | Script Editor
+Debugger                 | Pause and inspect execution        | Script Editor
+RunService               | Frame/run-state events              | API/runtime
+TweenService             | Property interpolation              | API/runtime
+UserInputService         | Client input                       | API/runtime
+CollectionService        | Instance tags                      | API/runtime
+DataStoreService         | Persistent data                    | API/runtime
+MemoryStoreService       | Temporary cross-server data        | API/runtime
+MessagingService        | Cross-server messages              | API/runtime
+HttpService              | JSON/HTTP facilities               | API/runtime
+MarketplaceService       | Purchase/marketplace APIs          | API/runtime
+TeleportService          | Cross-place/server movement        | API/runtime
+Physics                  | Simulate assemblies                 | Runtime
+Constraints              | Mechanical relationships            | Explorer/runtime
+Raycasting               | Spatial queries                     | API/runtime
+Network ownership        | Distribute physics authority        | Runtime
+Rendering                | Draw 3D scene                       | Viewport/runtime
+Materials/textures       | Surface appearance                  | Properties/runtime
+Post-processing          | Camera image effects                | Lighting/runtime
+Terrain                  | Voxel landscape                     | Terrain Editor/runtime
+Humanoid                 | Character behavior                  | Runtime
+Animator                 | Animation playback                  | Runtime
+Animation Editor         | Keyframe creation                   | Studio editor
+ScreenGui                | On-screen UI root                   | Explorer/runtime
+UIListLayout             | Automatic list layout               | GUI/runtime
+Sound/SoundService       | Audio playback                      | Explorer/API/runtime
+RemoteEvent              | Async client/server message         | Explorer/runtime
+RemoteFunction           | Request/response remote             | Explorer/runtime
+BindableEvent            | Same-side event                     | Explorer/runtime
+Toolbox                  | Asset discovery                     | Studio editor
+Packages                 | Reusable/updatable assets            | Toolbox/runtime
+Importer                 | External 3D asset import            | Studio editor
+Version History          | Restore/track place versions         | Studio/Creator Dashboard
+Team Create              | Collaborative editing               | Studio/cloud
+Publish                  | Release place to Roblox              | Studio/cloud
+Creator Dashboard        | Experience/asset management          | Web dashboard
+Device Simulator         | Device preview                      | Test tools
+Network Simulator        | Network condition testing            | Test tools
+MicroProfiler            | Frame performance analysis           | Diagnostics
+Open Cloud               | External creator APIs                | Cloud/API
+
+FEATURE                  | MAIN FUNCTIONALITY                  | DEPENDENCIES
+-------------------------|-------------------------------------|-----------------------------
+Explorer                 | Browse and edit hierarchy            | DataModel, Instance
+Properties               | Change selected object values        | Selection, class metadata
+Viewport                 | Display/manipulate 3D scene          | Workspace, camera, renderer
+Script Editor            | Edit/analyze Luau                    | Script source, Luau tooling
+Physics                  | Simulate collisions/motion            | BaseParts, constraints
+Rendering                | Produce scene image                  | Camera, geometry, lighting
+Animation                | Pose and play rigs                    | Animator, joints/bones
+GUI                      | Player-facing 2D interface            | ScreenGui, GuiObjects
+Audio                    | Play spatial/nonspatial sound         | Sound assets, audio services
+Networking               | Synchronize and message               | Server, clients, remotes
+Data stores              | Persist player/game data              | Server scripts, cloud service
+Asset pipeline           | Import/publish/reference content      | Asset Manager, permissions
+Testing                  | Simulate runtime                      | Test server/client, diagnostics
+Publishing               | Update cloud place                    | Save state, permissions
+Plugins                  | Extend Studio                         | Plugin API, widgets
+
+EDITOR-TIME / RUNTIME SUMMARY
+-----------------------------
+Explorer, Properties, viewport editing, Script Editor, Terrain Editor, Animation
+Editor, Toolbox, Asset Manager, and plugin UI are primarily editor-time.
+Scripts, services, physics, rendering, GUI, audio, networking, and data stores are
+runtime systems. Some have editor previews or Studio-only testing interfaces.
+
+22. TECHNICAL GLOSSARY (ALPHABETICAL)
+====================================
+
+A
+-
+Access control: Rules that determine who can view, edit, or publish an experience.
+Accessory: Character attachment asset worn by a Humanoid character.
+Activated: GUI input event commonly used for button activation across input types.
+Actor: Instance used in parallel Luau execution workflows.
+Adornment: Visual helper object attached to or displayed around another object.
+Animation: Time-based pose/property data played by an Animator.
+AnimationPriority: Precedence category used when blending animation tracks.
+Animator: Runtime object that loads and plays animations.
+Assembly: One or more physically connected BaseParts simulated as a unit.
+Asset: Creator content such as a model, mesh, image, audio, or animation.
+Asset ID: Identifier for a Roblox-hosted asset.
+Asset Manager: Studio panel for managing assets imported into the current experience.
+Atmosphere: Lighting child that adds atmospheric scattering/haze effects.
+Attribute: Custom name/value data stored on an Instance.
+
+B
+-
+BasePart: Common base class for physical parts.
+BindableEvent: Same-side asynchronous event communication object.
+BindableFunction: Same-side request/response communication object.
+Bounding box: Box enclosing an object's spatial extent.
+BrickColor: Roblox color abstraction used by legacy and current APIs.
+Breakpoint: Debugger marker that pauses execution at a chosen line.
+
+C
+-
+Callback: Function passed to an event or API to run later.
+CanCollide: Property controlling physical collision behavior.
+CanQuery: Property controlling spatial-query participation.
+CanTouch: Property controlling touch-event participation.
+CFrame: Position and orientation transform.
+Character: Player's in-world character model.
+Client: A player's local game runtime.
+CollectionService: Service for applying/querying Instance tags.
+Collision group: Category used to filter physical collisions.
+Command Bar: Studio field for executing Luau commands in an editor context.
+Constraint: Instance that defines a physical relationship between attachments/parts.
+Creator Store: Catalog of Roblox and community creator assets.
+Creator Dashboard: Web-based management surface for experiences and assets.
+Coroutine: Cooperative execution thread in Luau.
+
+D
+-
+DataModel: Root object graph representing a place's Instances and services.
+DataStore: Persistent key/value storage for experience data.
+DataStoreService: Service used by servers to access data stores.
+Decal: Image asset applied to a surface.
+Density: Mass per unit volume parameter for physical properties.
+Descendant: Instance located anywhere below an ancestor.
+DockWidgetPluginGui: Dockable/resizable plugin window.
+Duplicate: Create another copy of an Instance or selection.
+
+E
+-
+Elasticity: Physical property affecting bounce response.
+Explorer: Studio hierarchy panel for the DataModel.
+Experience: Roblox game product that can contain multiple places.
+
+F
+-
+FilteringEnabled: Historical term for a replication/security model; modern Roblox
+  experiences use server/client replication rules by default.
+Folder: Generic Instance container for organization.
+Frame: GUI container object.
+Friction: Physical resistance to sliding.
+
+G
+-
+Global coordinates: World-aligned coordinate frame.
+GuiObject: Base class for 2D interface objects.
+GuiService: Service with GUI-related platform behavior.
+
+H
+-
+Heartbeat: RunService event associated with frame simulation updates.
+Humanoid: Character controller/state object.
+HttpService: JSON and HTTP-related service.
+
+I
+-
+Instance: Base object type in the Roblox DataModel.
+Interpolation: Estimating values between known keyframes or endpoints.
+Inventory: Creator's stored assets and items.
+
+K
+-
+Keyframe: Pose or property state recorded at a specific animation time.
+
+L
+-
+Lighting: Service controlling global environment lighting.
+LocalScript: Script source that runs on a player's client.
+Luau: Roblox's scripting language.
+Local coordinates: Coordinate frame aligned to an object.
+
+M
+-
+Mass: Quantity affecting physical inertia and response to forces.
+Material: Surface appearance/physical material category.
+MeshPart: BasePart displaying mesh geometry.
+MessagingService: Cross-server publish/subscribe messaging service.
+MemoryStoreService: Temporary shared data structures across servers.
+MicroProfiler: Tool for inspecting frame-time performance.
+Model: Instance container for grouped objects and model pivots.
+ModuleScript: Reusable script that returns one value from require().
+Motor6D: Joint used in character rigs and animation.
+Multi-client test: Studio simulation with multiple player clients.
+
+N
+-
+Network ownership: Authority assignment for simulating a physical assembly.
+Network replication: Engine synchronization of eligible state between server/clients.
+Network Simulator: Tool for adding simulated network conditions.
+
+O
+-
+Occupancy: Terrain voxel fill value describing solid material occupancy.
+Output: Studio panel showing logs, warnings, and errors.
+
+P
+-
+Package: Reusable asset bundle with update/version behavior.
+Parent: Instance that directly contains another Instance.
+Part: Basic primitive BasePart.
+Pivot: Reference frame for moving/rotating an object or model.
+Place: A DataModel within an experience.
+PlayerGui: Runtime container for a player's GUI.
+Plugin: Studio extension that adds tools or widgets.
+Post-processing: Image effects applied after scene rendering.
+PrimaryPart: Model property historically used as a reference part for model transforms.
+Properties: Studio panel for editing selected Instance properties.
+
+R
+-
+Raycast: Spatial query that tests a ray against queryable geometry.
+RaycastParams: Configuration for a raycast query.
+ReplicatedFirst: Container replicated early to clients.
+ReplicatedStorage: Shared container replicated to clients.
+Replication: Synchronization of supported state across network participants.
+RemoteEvent: Asynchronous one-way client/server communication.
+RemoteFunction: Request/response client/server communication.
+Render: Convert scene data into a displayed image.
+R6: Six-part classic character rig.
+R15: Fifteen-part articulated character rig.
+RunContext: Script property controlling supported execution context.
+
+S
+-
+ScreenGui: Root container for on-screen player UI.
+Script: Luau source object whose execution context depends on settings/location.
+Script Analysis: Studio diagnostics for script issues.
+Server: Authoritative shared runtime for an experience.
+ServerScriptService: Server-only script container.
+ServerStorage: Server-only object storage.
+Service: Engine-provided Instance exposing platform functionality.
+Sound: Audio playback Instance.
+SoundGroup: Grouping for shared audio control.
+SoundService: Audio-related service.
+SpawnLocation: Part that can serve as a character spawn point.
+StarterGui: GUI templates copied to PlayerGui.
+StarterPack: Tool templates copied to player Backpack.
+StarterPlayer: Player/character script templates and settings.
+Streaming: Loading/unloading portions of a large world based on relevance.
+Studio: Roblox's integrated development environment.
+SurfaceAppearance: PBR-style surface appearance data for supported meshes.
+
+T
+-
+Tag: Label attached to an Instance, commonly managed by CollectionService.
+Terrain: Voxel-based environment representation.
+Terrain Editor: Studio toolset for generating and editing terrain.
+Texture: Image data mapped to a surface.
+Tool: Player-usable object commonly placed in a Backpack or character.
+Toolbox: Studio asset discovery and inventory panel.
+Tween: Time-based interpolation of Instance properties.
+TweenService: Service that creates and controls tweens.
+
+U
+-
+UDim: Scale-plus-offset dimension value.
+UDim2: Two-dimensional scale-plus-offset value used by GUI layout.
+UIAspectRatioConstraint: GUI constraint that preserves aspect ratio.
+UIGridLayout: Automatic grid layout for GUI children.
+UIListLayout: Automatic list layout for GUI children.
+UIScale: Scales a GUI subtree.
+UIStroke: GUI outline effect.
+UnreliableRemoteEvent: One-way remote for non-critical, frequent data.
+UserInputService: Client input service.
+
+V
+-
+Vector2: Two-dimensional vector.
+Vector3: Three-dimensional vector.
+Version History: Saved/published place version tracking and restore interface.
+Viewport: 3D view of the scene.
+ViewportFrame: GUI object that renders a 3D scene inside a GUI.
+
+W
+-
+WeldConstraint: Rigidly connects two BaseParts.
+Workspace: Service containing the 3D world.
+World space: Coordinate system relative to the game world.
+
+X
+-
+X-axis: Horizontal world/local axis depending on coordinate frame.
+
+Y
+-
+Y-axis: Vertical world/local axis in Roblox's common world convention.
+
+Z
+-
+Z-axis: Depth axis in Roblox's common world convention.
+
+23. OFFICIAL DOCUMENTATION AND REFERENCE URLS
+=============================================
+
+Primary portal:
+https://create.roblox.com/docs
+
+Studio interface:
+https://create.roblox.com/docs/studio/overview
+
+DataModel:
+https://create.roblox.com/docs/projects/data-model
+
+Services:
+https://create.roblox.com/docs/scripting/services
+
+Script types and locations:
+https://create.roblox.com/docs/scripting/locations
+
+Script Editor:
+https://create.roblox.com/docs/studio/script-editor
+
+Luau type checking:
+https://create.roblox.com/docs/luau/type-checking
+
+Script class:
+https://create.roblox.com/docs/reference/engine/classes/Script
+
+LocalScript class:
+https://create.roblox.com/docs/reference/engine/classes/LocalScript
+
+ModuleScript class:
+https://create.roblox.com/docs/reference/engine/classes/ModuleScript
+
+ReplicatedStorage:
+https://create.roblox.com/docs/reference/engine/classes/ReplicatedStorage
+
+Properties window:
+https://create.roblox.com/docs/studio/properties
+
+Physics overview:
+https://create.roblox.com/docs/physics
+
+Network ownership:
+https://create.roblox.com/docs/physics/network-ownership
+
+Remote events and callbacks:
+https://create.roblox.com/docs/scripting/events/remote
+
+Bindable events and callbacks:
+https://create.roblox.com/docs/scripting/events/bindable
+
+Data stores:
+https://create.roblox.com/docs/cloud-services/data-stores
+
+Terrain Editor:
+https://create.roblox.com/docs/studio/terrain-editor
+
+Toolbox:
+https://create.roblox.com/docs/projects/assets/toolbox
+
+Asset management:
+https://create.roblox.com/docs/projects/assets
+
+Studio testing modes:
+https://create.roblox.com/docs/studio/testing-modes
+
+Studio widgets:
+https://create.roblox.com/docs/studio/build-studio-widgets
+
+DockWidgetPluginGui:
+https://create.roblox.com/docs/reference/engine/classes/DockWidgetPluginGui
+
+Version History:
+https://create.roblox.com/docs/projects/version-history
+
+Collaboration:
+https://create.roblox.com/docs/projects/collaboration
+
+Create and publish games and places:
+https://create.roblox.com/docs/production/publishing/publish-games-and-places
+
+Configure games and places:
+https://create.roblox.com/docs/projects/configure-games
+
+Developer onboarding:
+https://create.roblox.com/docs/onboarding/developers
+
+IMPORTANT RESEARCH PRACTICE
+---------------------------
+Roblox Creator documentation is updated continuously. Before relying on an exact
+property, method signature, permission, limit, menu location, or shortcut:
+1. Open the relevant current documentation page.
+2. Confirm the API reference class/member and security tags.
+3. Check whether the member is server-only, client-only, Studio-only, deprecated,
+   or subject to capability/permission restrictions.
+4. Test in a separate development experience.
+5. Recheck behavior after major Studio/engine updates.
+
+END OF DOCUMENT
+===============

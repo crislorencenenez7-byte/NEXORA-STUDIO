@@ -4,23 +4,20 @@
 #include "imgui.h"
 #include "imgui_impl_sdl2.h"
 #include "imgui_impl_opengl3.h"
+#include "nexora/scene/Scene.hpp"
 
 #include <iostream>
 #include <vector>
 #include <string>
 #include <cmath>
 
-struct Part {
-    int id;
-    std::string name;
-    float position[3] = {0, 0, 0};
-    float rotation[3] = {0, 0, 0};
-    float scale[3] = {1, 1, 1};
-};
+using nexora::scene::DataModel;
+using nexora::scene::SceneObject;
+using nexora::scene::Vector3Value;
 
-std::vector<Part> objects;
-int selected = 0;
-int nextID = 1;
+// Explorer, Properties and the native scripting runtime now share this model.
+DataModel dataModel;
+SceneObject* selected = nullptr;
 
 const char* vertexShader = R"(
 #version 300 es
@@ -142,49 +139,80 @@ GLuint createProgram() {
 }
 
 void AddPart() {
-    Part p;
-    p.id = nextID++;
-    p.name = "Part " + std::to_string(p.id);
-    objects.push_back(p);
-    selected = static_cast<int>(objects.size()) - 1;
+    SceneObject* part = dataModel.createInstance("Part");
+    if (!part) return;
+    dataModel.setProperty(part, "Name", std::string("Part"));
+    if (!dataModel.setParentInstance(part, dataModel.workspace())) {
+        dataModel.destroy(part);
+        return;
+    }
+    selected = part;
+}
+
+void DeleteSelected() {
+    if (!selected || !dataModel.destroy(selected)) return;
+    const auto children = dataModel.workspace()->children;
+    selected = children.empty() ? nullptr : children.back();
 }
 
 void DrawExplorer() {
     ImGui::Text("WORKSPACE");
     ImGui::Separator();
 
-    for (int i = 0; i < (int)objects.size(); ++i) {
-        std::string label = "[Part] " + objects[i].name;
-        if (ImGui::Selectable(label.c_str(), selected == i))
-            selected = i;
+    SceneObject* workspace = dataModel.workspace();
+    if (!workspace) return;
+    for (SceneObject* object : workspace->children) {
+        if (!object || object->destroyed) continue;
+        const std::string label = "[" + object->className + "] " + object->name;
+        if (ImGui::Selectable(label.c_str(), selected == object)) selected = object;
     }
 
-    if (ImGui::Button("+ Insert Part", ImVec2(-1, 36)))
-        AddPart();
-
-    if (selected >= 0 && selected < (int)objects.size()) {
-        if (ImGui::Button("Delete Selected", ImVec2(-1, 32))) {
-            objects.erase(objects.begin() + selected);
-            selected = objects.empty() ? -1 : 0;
-        }
-    }
+    if (ImGui::Button("+ Insert Part", ImVec2(-1, 36))) AddPart();
+    if (selected && ImGui::Button("Delete Selected", ImVec2(-1, 32))) DeleteSelected();
 }
 
 void DrawProperties() {
-    if (selected >= 0 && selected < (int)objects.size()) {
-        Part& p = objects[selected];
-
-        ImGui::Text("OBJECT: %s", p.name.c_str());
-        ImGui::Separator();
-        ImGui::Text("TRANSFORM");
-
-        ImGui::DragFloat3("Position", p.position, 0.1f);
-        ImGui::DragFloat3("Rotation", p.rotation, 1.0f);
-        ImGui::DragFloat3("Scale", p.scale, 0.1f);
-    } else {
+    if (!selected || selected->destroyed) {
         ImGui::TextDisabled("No object selected");
         ImGui::Text("Insert a Part to begin.");
+        return;
     }
+
+    ImGui::Text("OBJECT: %s", selected->name.c_str());
+    ImGui::TextDisabled("%s · %s", selected->className.c_str(), selected->id.c_str());
+    ImGui::Separator();
+    ImGui::Text("TRANSFORM");
+
+    float position[3] = {
+        static_cast<float>(selected->position.x),
+        static_cast<float>(selected->position.y),
+        static_cast<float>(selected->position.z)
+    };
+    if (ImGui::DragFloat3("Position", position, 0.1f))
+        dataModel.setProperty(selected, "Position", Vector3Value{position[0], position[1], position[2]});
+
+    float rotation[3] = {
+        static_cast<float>(selected->rotation.x),
+        static_cast<float>(selected->rotation.y),
+        static_cast<float>(selected->rotation.z)
+    };
+    if (ImGui::DragFloat3("Rotation", rotation, 1.0f))
+        dataModel.setProperty(selected, "Rotation", Vector3Value{rotation[0], rotation[1], rotation[2]});
+
+    float size[3] = {
+        static_cast<float>(selected->size.x),
+        static_cast<float>(selected->size.y),
+        static_cast<float>(selected->size.z)
+    };
+    if (ImGui::DragFloat3("Size", size, 0.1f))
+        dataModel.setProperty(selected, "Size", Vector3Value{size[0], size[1], size[2]});
+
+    bool anchored = selected->anchored;
+    if (ImGui::Checkbox("Anchored", &anchored))
+        dataModel.setProperty(selected, "Anchored", anchored);
+    bool canCollide = selected->canCollide;
+    if (ImGui::Checkbox("Can Collide", &canCollide))
+        dataModel.setProperty(selected, "CanCollide", canCollide);
 }
 
 void DrawToolbar() {
@@ -398,7 +426,7 @@ int main() {
         ImGui::SameLine();
         ImGui::TextDisabled("| OpenGL ES 3.0");
         ImGui::Separator();
-        ImGui::Text("Objects: %d", (int)objects.size());
+        ImGui::Text("Objects: %d", dataModel.workspace() ? static_cast<int>(dataModel.workspace()->children.size()) : 0);
         ImGui::TextDisabled("NEXORA 3D workspace");
         ImGui::End();
         ImGui::PopStyleColor();
@@ -415,14 +443,17 @@ int main() {
         ImGui::Text("WORKSPACE");
         ImGui::Separator();
 
-        for (int i = 0; i < (int)objects.size(); ++i) {
-            std::string label = "[Part] " + objects[i].name;
-            if (ImGui::Selectable(label.c_str(), selected == i))
-                selected = i;
+        SceneObject* workspace = dataModel.workspace();
+        if (workspace) {
+            for (SceneObject* object : workspace->children) {
+                if (!object || object->destroyed) continue;
+                const std::string label = "[" + object->className + "] " + object->name;
+                if (ImGui::Selectable(label.c_str(), selected == object)) selected = object;
+            }
         }
 
-        if (ImGui::Button("+ Insert Part", ImVec2(-1, 30)))
-            AddPart();
+        if (ImGui::Button("+ Insert Part", ImVec2(-1, 30))) AddPart();
+        if (selected && ImGui::Button("Delete Selected", ImVec2(-1, 28))) DeleteSelected();
 
         ImGui::End();
 
