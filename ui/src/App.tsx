@@ -132,6 +132,10 @@ function App() {
   const scriptsRef = useRef<ScriptDocument[]>(scripts)
   scriptsRef.current = scripts
 
+  type CenterView = 'viewport' | 'script' | 'split'
+  const [centerView, setCenterView] = useState<CenterView>('viewport')
+  const [showScriptMenu, setShowScriptMenu] = useState(false)
+
   const historyRef = useRef<SceneObject[][]>([[...initialObjects]])
   const historyIndexRef = useRef(0)
   const [, setHistoryRevision] = useState(0)
@@ -294,6 +298,8 @@ function App() {
     setScripts(previous => [...previous, document])
     setOpenScriptTabs(previous => [...previous, id])
     setActiveScriptId(id)
+    setCenterView('script')
+    setShowScriptMenu(false)
     log(`Created ${kind}: ${name}`)
   }, [log])
 
@@ -302,6 +308,7 @@ function App() {
       previous.includes(id) ? previous : [...previous, id]
     )
     setActiveScriptId(id)
+    setCenterView('script')
   }, [])
 
   const closeScriptTab = useCallback((id: string) => {
@@ -1027,6 +1034,24 @@ function App() {
         </aside>
 
         <section className="center-column">
+          <div className="center-mode-bar">
+            <button
+              className={centerView === 'viewport' ? 'center-mode-button active' : 'center-mode-button'}
+              onClick={() => setCenterView('viewport')}
+            >3D Viewport</button>
+            <button
+              className={centerView === 'script' ? 'center-mode-button active' : 'center-mode-button'}
+              onClick={() => setCenterView('script')}
+              disabled={!activeScript}
+            >Script Editor</button>
+            <button
+              className={centerView === 'split' ? 'center-mode-button active' : 'center-mode-button'}
+              onClick={() => setCenterView('split')}
+              disabled={!activeScript}
+            >Split View</button>
+          </div>
+
+          <div className={`center-workspace center-workspace-${centerView}`}>
           <div className="viewport-panel panel">
             <div className="viewport-heading">
               <div><Eye size={15} /><b>3D VIEWPORT</b><span className="live-dot" /></div>
@@ -1102,7 +1127,10 @@ function App() {
                       className={activeScriptId === id ? 'script-tab active' : 'script-tab'}
                       key={id}
                     >
-                      <button onClick={() => setActiveScriptId(id)}>
+                      <button onClick={() => {
+                        setActiveScriptId(id)
+                        setCenterView('script')
+                      }}>
                         <Code2 size={12} />
                         <span>{script.name}</span>
                       </button>
@@ -1177,6 +1205,7 @@ function App() {
               <span>Luau · Local editing</span>
             </div>
           </section>
+          </div>
 
           <div className="output-panel panel">
             <div className="panel-heading">
@@ -1212,10 +1241,20 @@ function App() {
               {expandedIds.has('workspace') && renderTree('workspace')}
               <div className="script-explorer-heading">
                 <span><Code2 size={13} /> SCRIPTS</span>
-                <div>
-                  <button title="Add Script" onClick={() => createScript('Script')}>S</button>
-                  <button title="Add LocalScript" onClick={() => createScript('LocalScript')}>L</button>
-                  <button title="Add ModuleScript" onClick={() => createScript('ModuleScript')}>M</button>
+                <div className="script-add-menu-wrap">
+                  <button
+                    className="script-add-plus"
+                    title="Create a script"
+                    aria-expanded={showScriptMenu}
+                    onClick={() => setShowScriptMenu(value => !value)}
+                  ><Plus size={14} /></button>
+                  {showScriptMenu && (
+                    <div className="script-add-menu">
+                      <button onClick={() => createScript('Script')}>＋ Script</button>
+                      <button onClick={() => createScript('LocalScript')}>＋ LocalScript</button>
+                      <button onClick={() => createScript('ModuleScript')}>＋ ModuleScript</button>
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="script-explorer-list">
@@ -1285,7 +1324,7 @@ function App() {
       </section>
 
       <footer className="statusbar">
-        <span><span className="status-dot" /> NEXORA Studio v0.6.0</span>
+        <span><span className="status-dot" /> NEXORA Studio v1.1.0</span>
         <span><Code2 size={13} /> React + Three.js</span>
         <span>Ready</span>
       </footer>
