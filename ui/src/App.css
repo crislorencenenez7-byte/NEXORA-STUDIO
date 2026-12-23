@@ -1177,6 +1177,17 @@
   color: #75869d;
   font-size: 9px;
 }
+.script-run-button {
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 4px;
+  background: #1f8f55;
+  color: #fff;
+  font-weight: 700;
+}
+.script-run-button:disabled {
+  opacity: .4;
+}
 .script-tabs {
   display: flex;
   align-items: stretch;

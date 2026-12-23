@@ -368,6 +368,9 @@ class MainActivity : Activity() {
     private inner class AndroidBridge {
 
         @JavascriptInterface
+        fun runLuau(source: String): String = NexoraEngine.run(source)
+
+        @JavascriptInterface
         fun onPageReady() {
             mainHandler.post {
                 notifyWebUpdateAvailable()

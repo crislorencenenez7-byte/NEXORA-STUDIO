@@ -2,6 +2,8 @@
 
 #include "nexora/scene/Scene.hpp"
 
+#include <chrono>
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -28,6 +30,10 @@ public:
     bool execute(std::string_view source,
                  std::string_view chunkName = "NEXORA Script");
 
+    // Applies to every later execute() call.
+    void setTimeLimit(std::chrono::milliseconds limit) noexcept { timeLimit_ = limit; }
+    void setMemoryLimit(std::size_t bytes) noexcept { memory_.limit = bytes; }
+
     ScriptContext context() const noexcept { return context_; }
     bool servicesLoaded() const noexcept { return servicesLoaded_; }
 
@@ -52,6 +58,17 @@ private:
     static int objectGetDescendantsThunk(lua_State* state);
     static int objectGetFullNameThunk(lua_State* state);
     static int objectDestroyThunk(lua_State* state);
+
+    static void interruptThunk(lua_State* state, int gc);
+    static void* allocate(void* userData, void* pointer, std::size_t oldSize, std::size_t newSize);
+
+    struct Memory {
+        std::size_t used = 0;
+        std::size_t limit = 64 * 1024 * 1024;
+    };
+    Memory memory_;
+    std::chrono::milliseconds timeLimit_{1000};
+    std::chrono::steady_clock::time_point deadline_ = std::chrono::steady_clock::time_point::max();
 
     void write(std::string_view message) const;
     void registerEngineApi();

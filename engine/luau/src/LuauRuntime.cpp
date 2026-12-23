@@ -21,14 +21,6 @@ using nexora::scene::Vector3Value;
 namespace {
 constexpr const char* OBJECT_METATABLE = "NEXORA.SceneObject";
 
-void* luauAllocator(void*, void* pointer, size_t, size_t newSize) {
-    if (newSize == 0) {
-        std::free(pointer);
-        return nullptr;
-    }
-    return std::realloc(pointer, newSize);
-}
-
 const char* contextName(ScriptContext context) {
     switch (context) {
         case ScriptContext::Server: return "Server";
@@ -158,12 +150,14 @@ LuauRuntime::LuauRuntime(
       output_(std::move(output)),
       scene_(scene) {
 
-    state_ = lua_newstate(luauAllocator, nullptr);
+    state_ = lua_newstate(&LuauRuntime::allocate, &memory_);
     if (!state_) {
         write("[NEXORA Luau] Failed to create VM.");
         return;
     }
 
+    lua_callbacks(state_)->userdata = this;
+    lua_callbacks(state_)->interrupt = &LuauRuntime::interruptThunk;
     luaL_openlibs(state_);
 
     lua_pushlightuserdata(state_, this);
@@ -179,6 +173,28 @@ LuauRuntime::LuauRuntime(
 
 LuauRuntime::~LuauRuntime() {
     if (state_) lua_close(state_);
+}
+
+void* LuauRuntime::allocate(void* userData, void* pointer, std::size_t oldSize, std::size_t newSize) {
+    auto* memory = static_cast<Memory*>(userData);
+    if (!pointer) oldSize = 0;
+    if (newSize == 0) {
+        std::free(pointer);
+        memory->used -= oldSize;
+        return nullptr;
+    }
+    if (newSize > oldSize && memory->used - oldSize + newSize > memory->limit) return nullptr;
+    void* result = std::realloc(pointer, newSize);
+    if (result) memory->used += newSize - oldSize;
+    return result;
+}
+
+void LuauRuntime::interruptThunk(lua_State* state, int gc) {
+    if (gc >= 0) return; // raising an error during garbage collection is not allowed
+    auto* runtime = static_cast<LuauRuntime*>(lua_callbacks(state)->userdata);
+    if (std::chrono::steady_clock::now() >= runtime->deadline_) {
+        luaL_error(state, "NEXORA: script exceeded its time limit");
+    }
 }
 
 void LuauRuntime::write(std::string_view message) const {
@@ -710,13 +726,16 @@ bool LuauRuntime::execute(std::string_view source,
     );
     std::free(bytecode);
 
+    deadline_ = std::chrono::steady_clock::now() + timeLimit_;
     const bool ok = loadStatus == 0 && lua_pcall(thread, 0, 0, 0) == 0;
+    deadline_ = std::chrono::steady_clock::time_point::max();
     if (!ok) {
         const char* error = lua_tostring(thread, -1);
         write(error ? error : "[NEXORA Luau] Script failed.");
     }
 
     lua_pop(state_, 1); // release the script thread
+    lua_gc(state_, LUA_GCCOLLECT, 0);
     return ok;
 }
 

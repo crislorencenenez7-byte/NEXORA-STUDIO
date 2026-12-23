@@ -25,7 +25,7 @@ type ScriptDocument = {
 
 declare global {
   interface Window {
-    NexoraAndroid?: { onPageReady: () => void; downloadUpdate: () => void }
+    NexoraAndroid?: { onPageReady: () => void; downloadUpdate: () => void; runLuau?: (source: string) => string }
     onNexoraUpdateAvailable?: (version: string) => void
     onNexoraUpdateStatus?: (status: string, progress: number) => void
   }
@@ -291,7 +291,7 @@ function App() {
       name,
       kind,
       source: kind === 'ModuleScript'
-        ? '-- NEXORA ModuleScript\\nlocal module = {}\\n\\nreturn module'
+        ? '-- NEXORA ModuleScript\nlocal module = {}\n\nreturn module'
         : `-- NEXORA ${kind}\\nprint("Hello from ${name}!")`
     }
 
@@ -360,6 +360,22 @@ function App() {
   }, [objects, scripts, openScriptTabs, activeScriptId])
 
   const activeScript = scripts.find(item => item.id === activeScriptId) ?? null
+
+  const runActiveScript = () => {
+    if (!activeScript) return
+    if (!window.NexoraAndroid?.runLuau) {
+      log('Running Luau needs the NEXORA Studio Android app (1.4.0 or newer).')
+      return
+    }
+    try {
+      const result = JSON.parse(window.NexoraAndroid.runLuau(activeScript.source)) as { ok: boolean; output: string }
+      log(`▶ Run ${activeScript.name}`)
+      result.output.split('\n').filter(Boolean).forEach(line => log(line))
+      log(result.ok ? '✔ Script finished.' : '✖ Script failed.')
+    } catch {
+      log('Could not run the script.')
+    }
+  }
 
   const updateSelectedColor = useCallback((color: string) => {
     const next = objectsRef.current.map(obj => obj.id === selectedId ? { ...obj, color } : obj)
@@ -1115,6 +1131,11 @@ function App() {
               <span className="script-editor-status">
                 {activeScript ? activeScript.kind : 'No script open'}
               </span>
+              <button
+                className="script-run-button"
+                onClick={runActiveScript}
+                disabled={!activeScript}
+              >▶ Run</button>
             </div>
 
             {openScriptTabs.length > 0 && (

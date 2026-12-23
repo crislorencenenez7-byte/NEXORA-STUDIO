@@ -14,6 +14,7 @@ FetchContent_MakeAvailable(Luau)
 
 add_library(nexora_luau STATIC
     src/LuauRuntime.cpp
+    src/ScriptRunner.cpp
 )
 target_include_directories(nexora_luau PUBLIC
     include

@@ -1,4 +1,5 @@
 #include "nexora/LuauRuntime.hpp"
+#include "nexora/ScriptRunner.hpp"
 
 #include <iostream>
 #include <string>
@@ -47,6 +48,18 @@ int main() {
 
     expect("services survive reload", "assert(workspace.Name == 'Workspace')", true);
     expect("new handles work", "assert(workspace:FindFirstChild('Kept').Name == 'Kept')", true);
+
+    runtime.setTimeLimit(std::chrono::milliseconds(100));
+    expect("endless loop stops", "while true do end", false);
+    expect("pcall cannot swallow the limit", "while true do pcall(function() while true do end end) end", false);
+    runtime.setMemoryLimit(16 * 1024 * 1024);
+    expect("memory is capped", "local t = {} for i = 1, 1e7 do t[i] = string.rep('x', 1000) .. i end", false);
+    expect("runtime recovers", "assert(1 + 1 == 2)", true);
+
+    const auto hello = scripting::runScript("print('hi') local p = Instance.new('Part')");
+    if (!hello.ok || hello.output != "hi\n") { std::cerr << "FAIL: runner output: " << hello.output; ++failures; }
+    const auto broken = scripting::runScript("error('boom')");
+    if (broken.ok || broken.output.find("Script:1: boom") == std::string::npos) { std::cerr << "FAIL: runner error: " << broken.output; ++failures; }
 
     if (failures) return 1;
     std::cout << "PASS: Luau safety smoke.\n";
