@@ -245,6 +245,11 @@ const SceneObject* DataModel::findById(std::string_view id) const noexcept {
     return it == byId_.end() || it->second->destroyed ? nullptr : it->second;
 }
 
+SceneObject* DataModel::findHandle(std::string_view id) noexcept {
+    const auto it = byId_.find(std::string(id));
+    return it == byId_.end() ? nullptr : it->second;
+}
+
 bool DataModel::owns(const SceneObject* instance) const noexcept {
     if (!instance) return false;
     if (instance == root_.get()) return true;
@@ -611,7 +616,9 @@ void DataModel::swapState(DataModel& other) noexcept {
     objects_.swap(other.objects_);
     byId_.swap(other.byId_);
     services_.swap(other.services_);
-    std::swap(nextInstanceId_, other.nextInstanceId_);
+    // IDs stay monotonic so a reload never hands out an already used one.
+    nextInstanceId_ = std::max(nextInstanceId_, other.nextInstanceId_);
+    ++generation_;
 }
 
 } // namespace nexora::scene

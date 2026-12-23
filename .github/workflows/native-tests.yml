@@ -1,0 +1,29 @@
+name: NEXORA Studio Native Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ctest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure with AddressSanitizer
+        run: |
+          cmake -S . -B build \
+            -DNEXORA_ENABLE_LUAU=ON \
+            -DNEXORA_BUILD_NATIVE_EDITOR=OFF \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address"
+      - name: Build
+        run: cmake --build build -j"$(nproc)" --target nexora_datamodel_smoke nexora_luau_smoke nexora_luau_safety
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

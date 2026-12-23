@@ -14,6 +14,7 @@ if(NEXORA_ENABLE_LUAU)
     add_subdirectory(engine/luau)
     if(BUILD_TESTING)
         add_test(NAME nexora_luau_smoke COMMAND nexora_luau_smoke)
+        add_test(NAME nexora_luau_safety COMMAND nexora_luau_safety)
     endif()
 endif()
 

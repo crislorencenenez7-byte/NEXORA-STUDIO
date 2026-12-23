@@ -1,6 +1,8 @@
 #include "nexora/LuauRuntime.hpp"
 
+#include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <utility>
@@ -36,11 +38,30 @@ const char* contextName(ScriptContext context) {
     return "Unknown";
 }
 
+// A script handle is the model generation followed by the Instance ID.
+// It never holds a pointer, so reloading the model cannot leave it dangling.
+nexora::scene::Scene& handleScene(lua_State* state) {
+    luaL_getmetatable(state, OBJECT_METATABLE);
+    lua_getfield(state, -1, "__scene");
+    auto* scene = static_cast<nexora::scene::Scene*>(lua_touserdata(state, -1));
+    lua_pop(state, 2);
+    return *scene;
+}
+
 SceneObject* checkObject(lua_State* state, int index) {
-    auto** pointer = static_cast<SceneObject**>(
-        luaL_checkudata(state, index, OBJECT_METATABLE)
-    );
-    return pointer ? *pointer : nullptr;
+    const auto* data = static_cast<const char*>(luaL_checkudata(state, index, OBJECT_METATABLE));
+    std::uint64_t generation = 0;
+    std::memcpy(&generation, data, sizeof(generation));
+    const std::string_view id(data + sizeof(generation),
+                              static_cast<size_t>(lua_objlen(state, index)) - sizeof(generation));
+
+    auto& scene = handleScene(state);
+    SceneObject* object = scene.findHandle(id);
+    // The root and services are permanent; other handles expire on reload.
+    const bool permanent = object && (object->isService || object == scene.root());
+    if (!object || (!permanent && generation != scene.generation()))
+        luaL_error(state, "NEXORA: Instance reference is stale (the DataModel was reloaded)");
+    return object;
 }
 
 void pushVector3(lua_State* state, const Vector3Value& value) {
@@ -116,10 +137,11 @@ int vector3NewThunk(lua_State* state) {
 }
 
 void pushObject(lua_State* state, SceneObject* object) {
-    auto** pointer = static_cast<SceneObject**>(
-        lua_newuserdata(state, sizeof(SceneObject*))
-    );
-    *pointer = object;
+    const std::uint64_t generation = handleScene(state).generation();
+    auto* data = static_cast<char*>(
+        lua_newuserdata(state, sizeof(generation) + object->id.size()));
+    std::memcpy(data, &generation, sizeof(generation));
+    std::memcpy(data + sizeof(generation), object->id.data(), object->id.size());
     luaL_getmetatable(state, OBJECT_METATABLE);
     lua_setmetatable(state, -2);
 }
@@ -202,6 +224,11 @@ void LuauRuntime::registerEngineApi() {
     lua_setfield(state_, -2, "__name");
     lua_pushlightuserdata(state_, this);
     lua_setfield(state_, -2, "__runtime");
+    lua_pushlightuserdata(state_, &scene_);
+    lua_setfield(state_, -2, "__scene");
+    // Scripts must not read or rewrite the engine metatable.
+    lua_pushstring(state_, "The metatable is locked");
+    lua_setfield(state_, -2, "__metatable");
 
     lua_pop(state_, 1);
 
@@ -674,28 +701,23 @@ bool LuauRuntime::execute(std::string_view source,
         return false;
     }
 
+    lua_State* thread = lua_newthread(state_);
+    luaL_sandboxthread(thread);
+
     const std::string name(chunkName);
     const int loadStatus = luau_load(
-        state_, name.c_str(), bytecode, bytecodeSize, 0
+        thread, name.c_str(), bytecode, bytecodeSize, 0
     );
     std::free(bytecode);
 
-    if (loadStatus != 0) {
-        const char* error = lua_tostring(state_, -1);
-        write(error ? error : "[NEXORA Luau] Bytecode load failed.");
-        lua_pop(state_, 1);
-        return false;
+    const bool ok = loadStatus == 0 && lua_pcall(thread, 0, 0, 0) == 0;
+    if (!ok) {
+        const char* error = lua_tostring(thread, -1);
+        write(error ? error : "[NEXORA Luau] Script failed.");
     }
 
-    const int callStatus = lua_pcall(state_, 0, 0, 0);
-    if (callStatus != 0) {
-        const char* error = lua_tostring(state_, -1);
-        write(error ? error : "[NEXORA Luau] Runtime error.");
-        lua_pop(state_, 1);
-        return false;
-    }
-
-    return true;
+    lua_pop(state_, 1); // release the script thread
+    return ok;
 }
 
 } // namespace nexora::scripting

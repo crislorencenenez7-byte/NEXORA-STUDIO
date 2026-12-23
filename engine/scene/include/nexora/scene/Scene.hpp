@@ -89,6 +89,11 @@ public:
 
     SceneObject* createInstance(const std::string& className);
     SceneObject* createObject(const std::string& className) { return createInstance(className); }
+    // Changes every time deserialize() replaces the hierarchy.
+    std::uint64_t generation() const noexcept { return generation_; }
+    // Lookup for script handles; unlike findById it also returns destroyed Instances.
+    SceneObject* findHandle(std::string_view id) noexcept;
+
     SceneObject* findById(std::string_view id) noexcept;
     const SceneObject* findById(std::string_view id) const noexcept;
 
@@ -134,6 +139,7 @@ private:
     std::vector<std::pair<ListenerId, ChangeCallback>> listeners_;
     ListenerId nextListenerId_ = 1;
     std::uint64_t nextInstanceId_ = 1;
+    std::uint64_t generation_ = 0;
 };
 
 using Scene = DataModel;

@@ -32,3 +32,6 @@ target_compile_definitions(nexora_luau_smoke PRIVATE
     NEXORA_SERVICES_PATH="${CMAKE_CURRENT_SOURCE_DIR}/feature-pack/t/NEXORA-LUAU-1-8/src/NexoraServices.lua"
     NEXORA_FEATURE_SMOKE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/feature-pack/t/NEXORA-LUAU-1-8/tests/feature_smoke.lua"
 )
+
+add_executable(nexora_luau_safety tests/safety_smoke.cpp)
+target_link_libraries(nexora_luau_safety PRIVATE nexora_luau)
