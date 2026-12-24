@@ -1,5 +1,10 @@
 # Package changelog — 23 December 2026
 
+## 1.7.1
+
+- One Workspace node in the Explorer holds the parts (including the Baseplate) and Workspace scripts.
+- Removed the separate "In <part>" and "Workspace scripts" sections.
+
 ## 1.7.0
 
 - Scripts are engine Instances under real services or Parts, with create, rename, move, delete and undo.

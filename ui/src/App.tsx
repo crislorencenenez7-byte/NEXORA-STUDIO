@@ -26,7 +26,7 @@ declare global {
 
 
 import { canPlay, defaultParent, hasEngine, runScript, syncScene, type Scene, type SceneObject, type ScriptDocument, type ScriptKind } from './engine'
-import { ScriptRow, ScriptServices, type ScriptActions } from './ScriptTree'
+import { KINDS, ScriptRow, ScriptServices, type ScriptActions } from './ScriptTree'
 import PlayMode from './PlayMode'
 import './compact.css'
 
@@ -189,6 +189,7 @@ function App() {
   const [showLoading, setShowLoading] = useState(true)
   const finishLoading = useCallback(() => setShowLoading(false), [])
   const [playOpen, setPlayOpen] = useState(false)
+  const [workspaceMenu, setWorkspaceMenu] = useState(false)
   const [showToolbox, setShowToolbox] = useState(() => window.innerHeight > 500)
   const [showOutput, setShowOutput] = useState(() => window.innerHeight > 500)
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
@@ -1268,11 +1269,26 @@ function App() {
                   </button>
                   <Folder size={15} /> Workspace
                 </span>
-                <button className="tree-add" title="Add Part to Workspace" onClick={() => addObject('Cube', 'workspace')}><Plus size={14} /></button>
+                <button className="tree-add" title="Add to Workspace" aria-expanded={workspaceMenu}
+                  onClick={() => setWorkspaceMenu(open => !open)}><Plus size={14} /></button>
               </div>
-              {expandedIds.has('workspace') && renderTree('workspace')}
-              <ScriptServices scripts={scripts} actions={scriptActions}
-                selectedPart={objects.find(obj => obj.id === selectedId)} />
+              {workspaceMenu && (
+                <div className="script-kind-menu">
+                  <button onClick={() => { addObject('Cube', 'workspace'); setWorkspaceMenu(false) }}>+ Part</button>
+                  {KINDS.map(kind => <button key={kind} onClick={() => {
+                    createScript(kind, 'Workspace')
+                    setExpandedIds(previous => new Set(previous).add('workspace'))
+                    setWorkspaceMenu(false)
+                  }}>+ {kind}</button>)}
+                </div>
+              )}
+              {expandedIds.has('workspace') && (
+                <div className="tree-workspace">
+                  {renderTree('workspace')}
+                  {scripts.filter(s => s.parentId === 'Workspace').map(s => <ScriptRow key={s.id} script={s} actions={scriptActions} />)}
+                </div>
+              )}
+              <ScriptServices scripts={scripts} actions={scriptActions} />
               <div className="explorer-actions">
                 <button onClick={duplicateSelected} disabled={!selected}> <Copy size={12} /> Duplicate</button>
                 <button onClick={() => selected && beginRename(selected)} disabled={!selected}><Pencil size={12} /> Rename</button>
@@ -1328,7 +1344,7 @@ function App() {
       </section>
 
       <footer className="statusbar">
-        <span><span className="status-dot" /> NEXORA Studio v1.7.0</span>
+        <span><span className="status-dot" /> NEXORA Studio v1.7.1</span>
         <span><Code2 size={13} /> React + Three.js</span>
         <span>Ready</span>
       </footer>

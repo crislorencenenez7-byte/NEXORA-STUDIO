@@ -50,3 +50,4 @@
   .studio .right-column > .explorer-panel { flex: 2 1 0; min-height: 0; }
   .studio .right-column > .properties-panel { flex: 1 1 0; min-height: 0; }
 }
+.tree-workspace { padding-left: 10px; }

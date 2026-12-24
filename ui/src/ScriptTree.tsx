@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Code2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { SERVICES, type ScriptDocument, type ScriptKind, type SceneObject } from './engine'
 
-const KINDS: ScriptKind[] = ['Script', 'LocalScript', 'ModuleScript']
+export const KINDS: ScriptKind[] = ['Script', 'LocalScript', 'ModuleScript']
 
 export type ScriptActions = {
   activeId: string | null
@@ -49,9 +49,8 @@ export function ScriptRow({ script, actions }: { script: ScriptDocument; actions
   )
 }
 
-export function ScriptServices({ scripts, selectedPart, actions }: {
-  scripts: ScriptDocument[]; selectedPart?: SceneObject; actions: ScriptActions
-}) {
+// Workspace has its own node in the Explorer; these are the other containers.
+export function ScriptServices({ scripts, actions }: { scripts: ScriptDocument[]; actions: ScriptActions }) {
   const [menu, setMenu] = useState<string | null>(null)
   const container = (id: string, label: string) => (
     <div className="script-container" key={id}>
@@ -71,8 +70,6 @@ export function ScriptServices({ scripts, selectedPart, actions }: {
   )
   return (
     <div className="script-services">
-      {selectedPart && container(selectedPart.id, `In ${selectedPart.name}`)}
-      {container('Workspace', 'Workspace scripts')}
       {container('ReplicatedStorage', 'ReplicatedStorage')}
       {container('ServerScriptService', 'ServerScriptService')}
       {container('ServerStorage', 'ServerStorage')}
