@@ -25,44 +25,20 @@ type ScriptDocument = {
 
 declare global {
   interface Window {
-    NexoraAndroid?: { onPageReady: () => void; downloadUpdate: () => void; runLuau?: (source: string) => string }
+    NexoraAndroid?: { onPageReady: () => void; downloadUpdate: () => void; runLuau?: (source: string) => string; syncScene?: (records: string) => string; play?: (command: string) => string }
     onNexoraUpdateAvailable?: (version: string) => void
     onNexoraUpdateStatus?: (status: string, progress: number) => void
   }
 }
 
-type SceneObject = {
-  id: string
-  name: string
-  type: ObjectType
-  position: [number, number, number]
-  rotation: [number, number, number]
-  scale: [number, number, number]
-  color: string
-  parentId: string
-}
+
+import { canPlay, hasEngine, runScript, syncScene, type SceneObject } from './engine'
+import PlayMode from './PlayMode'
+import './compact.css'
 
 const initialObjects: SceneObject[] = [
-  {
-    id: 'base',
-    name: 'Baseplate',
-    type: 'Cube',
-    position: [0, -0.25, 0],
-    rotation: [0, 0, 0],
-    scale: [32, 0.5, 32],
-    color: '#737b83',
-    parentId: 'workspace'
-  },
-  {
-    id: 'part-1',
-    name: 'Part',
-    type: 'Cube',
-    position: [0, 0.62, 0],
-    rotation: [0, 0, 0],
-    scale: [1, 1, 1],
-    color: '#3988d8',
-    parentId: 'workspace'
-  }
+  { id: 'base', name: 'Baseplate', type: 'Cube', position: [0, -0.5, 0], rotation: [0, 0, 0], scale: [128, 1, 128], color: '#737b83', parentId: 'workspace' },
+  { id: 'spawn', name: 'SpawnLocation', className: 'SpawnLocation', type: 'Cube', position: [0, 0.2, 0], rotation: [0, 0, 0], scale: [6, 0.4, 6], color: '#2f9e5b', parentId: 'workspace' }
 ]
 
 function App() {
@@ -79,8 +55,8 @@ function App() {
     try {
       const saved = localStorage.getItem('nexora-project-autosave')
       const parsed = saved ? JSON.parse(saved) as { objects?: SceneObject[] } : null
-      return Array.isArray(parsed?.objects) ? parsed.objects : initialObjects
-    } catch { return initialObjects }
+      return syncScene(Array.isArray(parsed?.objects) ? parsed.objects : initialObjects)
+    } catch { return syncScene(initialObjects) }
   })
   const objectsRef = useRef<SceneObject[]>(initialObjects)
   objectsRef.current = objects
@@ -163,11 +139,18 @@ function App() {
     setHistoryRevision(value => value + 1)
   }, [])
 
+  const commitObjects = useCallback((next: SceneObject[]) => {
+    const stored = syncScene(next)
+    setObjects(stored)
+    recordHistory(stored)
+    return stored
+  }, [recordHistory])
+
   const undo = useCallback(() => {
     if (historyIndexRef.current <= 0) return
     historyIndexRef.current -= 1
     const snapshot = historyRef.current[historyIndexRef.current]
-    setObjects(snapshot)
+    setObjects(syncScene(snapshot))
     setSelectedId(current =>
       snapshot.some(obj => obj.id === current)
         ? current
@@ -187,7 +170,7 @@ function App() {
     if (historyIndexRef.current >= historyRef.current.length - 1) return
     historyIndexRef.current += 1
     const snapshot = historyRef.current[historyIndexRef.current]
-    setObjects(snapshot)
+    setObjects(syncScene(snapshot))
     setSelectedId(current =>
       snapshot.some(obj => obj.id === current)
         ? current
@@ -206,20 +189,24 @@ function App() {
   const canUndo = historyIndexRef.current > 0
   const canRedo = historyIndexRef.current < historyRef.current.length - 1
 
-  const [selectedId, setSelectedId] = useState('part-1')
+  const [selectedId, setSelectedId] = useState('spawn')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(
-    new Set(['part-1'])
+    new Set(['spawn'])
   )
   const [expandedIds, setExpandedIds] = useState<Set<string>>(
-    new Set(['workspace', 'base', 'part-1'])
+    new Set(['workspace', 'base', 'spawn'])
   )
   const [editingId, setEditingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
-  const [logs, setLogs] = useState<string[]>(['NEXORA Studio initialized.', '3D viewport ready.'])
+  const [logs, setLogs] = useState<string[]>(['NEXORA Studio initialized.', '3D viewport ready.', hasEngine() ? 'C++ engine connected.' : 'C++ engine not available here.'])
   const [activeTab, setActiveTab] = useState('Home')
   const [activeTool, setActiveTool] = useState('Select')
   const [search, setSearch] = useState('')
   const [showLoading, setShowLoading] = useState(true)
+  const finishLoading = useCallback(() => setShowLoading(false), [])
+  const [playOpen, setPlayOpen] = useState(false)
+  const [showToolbox, setShowToolbox] = useState(() => window.innerHeight > 500)
+  const [showOutput, setShowOutput] = useState(() => window.innerHeight > 500)
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
   const [updateStatus, setUpdateStatus] = useState('Ready to download')
   const [updateProgress, setUpdateProgress] = useState(0)
@@ -364,12 +351,14 @@ function App() {
 
   const runActiveScript = () => {
     if (!activeScript) return
-    if (!window.NexoraAndroid?.runLuau) {
-      log('Running Luau needs the NEXORA Studio Android app (1.4.0 or newer).')
-      return
-    }
     try {
-      const result = JSON.parse(window.NexoraAndroid.runLuau(activeScript.source)) as { ok: boolean; output: string }
+      const result = runScript(activeScript.source, objectsRef.current)
+      if (!result) {
+        log('Running Luau needs the NEXORA Studio Android app.')
+        return
+      }
+      setObjects(result.objects)
+      recordHistory(result.objects)
       log(`▶ Run ${activeScript.name}`)
       result.output.split('\n').filter(Boolean).forEach(line => log(line))
       log(result.ok ? '✔ Script finished.' : '✖ Script failed.')
@@ -380,10 +369,10 @@ function App() {
 
   const updateSelectedColor = useCallback((color: string) => {
     const next = objectsRef.current.map(obj => obj.id === selectedId ? { ...obj, color } : obj)
-    setObjects(next); recordHistory(next)
+    commitObjects(next)
     const target = objectsRef.current.find(obj => obj.id === selectedId)
     log(`Updated ${target?.name ?? 'object'} material color.`)
-  }, [selectedId, recordHistory, log])
+  }, [selectedId, commitObjects, log])
 
   const startUpdate = () => {
     if (window.NexoraAndroid?.downloadUpdate) {
@@ -458,13 +447,12 @@ function App() {
       const current = objectsRef.current
       if (current.find(obj => obj.id === editingId)?.name !== name) {
         const next = current.map(obj => obj.id === editingId ? { ...obj, name } : obj)
-        setObjects(next)
-        recordHistory(next)
+        commitObjects(next)
       }
       log(`Renamed object to ${name}`)
     }
     setEditingId(null)
-  }, [editingId, renameValue, log, recordHistory])
+  }, [editingId, renameValue, log, commitObjects])
 
   const duplicateSelected = useCallback(() => {
     const source = objects.find(obj => obj.id === selectedId)
@@ -481,13 +469,12 @@ function App() {
       ] as [number, number, number]
     }
     const next = [...objectsRef.current, copy]
-    setObjects(next)
-    recordHistory(next)
+    commitObjects(next)
     setSelectedId(id)
     setSelectedIds(new Set([id]))
     setExpandedIds(previous => new Set([...previous, source.parentId]))
     log(`Duplicated ${source.name}`)
-  }, [objects, selectedId, log, recordHistory])
+  }, [objects, selectedId, log, commitObjects])
 
   const addObject = useCallback((type: ObjectType, parentId = 'workspace') => {
     const id = `object-${Date.now()}-${Math.floor(Math.random() * 1000)}`
@@ -507,13 +494,12 @@ function App() {
       parentId
     }
     const next = [...objectsRef.current, newObject]
-    setObjects(next)
-    recordHistory(next)
+    commitObjects(next)
     setSelectedId(id)
     setSelectedIds(new Set([id]))
     setExpandedIds(previous => new Set([...previous, parentId]))
     log(`Inserted ${newObject.name}`)
-  }, [objects, log, recordHistory])
+  }, [objects, log, commitObjects])
 
   const deleteSelected = useCallback(() => {
     const deletable = objects.filter(obj =>
@@ -528,15 +514,14 @@ function App() {
     const next = objectsRef.current
       .filter(obj => !ids.has(obj.id))
       .map(obj => ids.has(obj.parentId) ? { ...obj, parentId: 'workspace' } : obj)
-    setObjects(next)
-    recordHistory(next)
+    commitObjects(next)
 
     const remaining = objects.find(obj => !ids.has(obj.id))
     const nextId = remaining?.id ?? ''
     setSelectedId(nextId)
     setSelectedIds(nextId ? new Set([nextId]) : new Set())
     log(`Deleted ${deletable.length} object(s)`)
-  }, [objects, selectedIds, log, recordHistory])
+  }, [objects, selectedIds, log, commitObjects])
 
   const updateSelected = useCallback((
     field: 'position' | 'rotation' | 'scale',
@@ -549,12 +534,12 @@ function App() {
       values[axis] = value
       return { ...obj, [field]: values }
     })
-    setObjects(next)
-    recordHistory(next)
-  }, [selectedId, recordHistory])
+    commitObjects(next)
+  }, [selectedId, commitObjects])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('.play-mode')) return
       const target = event.target as HTMLElement | null
       const tag = target?.tagName
       const isTyping =
@@ -600,7 +585,13 @@ function App() {
     scene.fog = new THREE.Fog('#9bd5f5', 85, 180)
 
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 1000)
-    camera.position.set(8, 7, 10)
+    camera.position.set(16, 13, 20)
+
+    const grid = new THREE.GridHelper(128, 32, '#3d4650', '#59636e')
+    grid.position.y = 0.02
+    const axes = new THREE.AxesHelper(10)
+    axes.position.y = 0.45
+    scene.add(grid, axes)
 
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -640,8 +631,7 @@ function App() {
         obj.id === id ? { ...obj, position, rotation, scale } : obj
       )
 
-      setObjects(finalSnapshot)
-      recordHistory(finalSnapshot)
+      commitObjects(finalSnapshot)
     })
 
     const onTransformChange = () => {
@@ -769,7 +759,7 @@ function App() {
       renderer.dispose()
       renderer.domElement.remove()
     }
-  }, [showLoading, selectObject, recordHistory])
+  }, [showLoading, selectObject, recordHistory, commitObjects])
 
   useEffect(() => {
     const host = viewportRef.current as (HTMLDivElement & {
@@ -842,7 +832,7 @@ function App() {
     }
   }, [objects, selectedId, activeTool, showLoading])
 
-  if (showLoading) return <LoadingScreen onComplete={() => setShowLoading(false)} />
+  if (showLoading) return <LoadingScreen onComplete={finishLoading} />
 
   const visibleObjects = objects.filter(obj =>
     obj.name.toLowerCase().includes(search.toLowerCase())
@@ -910,8 +900,7 @@ function App() {
                     position: [obj.position[0] + 1.5, obj.position[1], obj.position[2]] as [number, number, number]
                   }
                   const next = [...objectsRef.current, copy]
-                  setObjects(next)
-                  recordHistory(next)
+                  commitObjects(next)
                   selectObject(id)
                   log(`Duplicated ${obj.name}`)
                 }, 0)
@@ -924,7 +913,8 @@ function App() {
       })
 
   return (
-    <main className="studio" ref={studioRef}>
+    <main className={`studio${showToolbox ? '' : ' no-toolbox'}${showOutput ? '' : ' no-output'}`} ref={studioRef}>
+      {playOpen && <PlayMode onStop={() => setPlayOpen(false)} />}
       {updateVersion && (
         <section className="update-banner" role="status" aria-live="polite">
           <div className="update-banner-copy">
@@ -1015,6 +1005,7 @@ function App() {
           <button
             className={isPlaying ? 'tool active' : 'tool'}
             onClick={() => {
+              if (canPlay()) { setPlayOpen(true); return }
               const next = !isPlaying
               isPlayingRef.current = next
               setIsPlaying(next)
@@ -1024,6 +1015,22 @@ function App() {
               log(next ? 'Play mode started. Use the mobile joystick.' : 'Play mode stopped.')
             }}
           ><Play size={16} /> {isPlaying ? 'Stop' : 'Play'}</button>
+          <div className="ribbon-divider" />
+          <button className="tool" onClick={() => {
+            commitObjects([...objectsRef.current, {
+              id: `object-${Date.now()}`, name: 'SpawnLocation', className: 'SpawnLocation', type: 'Cube',
+              position: [8, 0.2, 0], rotation: [0, 0, 0], scale: [6, 0.4, 6], color: '#2f9e5b', parentId: 'workspace'
+            }])
+            log('Inserted SpawnLocation. Play uses the first one in the Explorer.')
+          }}>+ Spawn</button>
+          <button className="tool" onClick={() => {
+            commitObjects(initialObjects)
+            setSelectedId('spawn')
+            setSelectedIds(new Set(['spawn']))
+            log('New Baseplate. Press Undo to bring the previous world back.')
+          }}>New Baseplate</button>
+          <button className="tool" aria-pressed={showToolbox} onClick={() => setShowToolbox(v => !v)}>Toolbox</button>
+          <button className="tool" aria-pressed={showOutput} onClick={() => setShowOutput(v => !v)}>Output</button>
         </div>
       </nav>
 
@@ -1347,7 +1354,7 @@ function App() {
       </section>
 
       <footer className="statusbar">
-        <span><span className="status-dot" /> NEXORA Studio v1.4.1</span>
+        <span><span className="status-dot" /> NEXORA Studio v1.6.0</span>
         <span><Code2 size={13} /> React + Three.js</span>
         <span>Ready</span>
       </footer>

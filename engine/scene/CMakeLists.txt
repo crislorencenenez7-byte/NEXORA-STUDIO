@@ -1,5 +1,6 @@
 add_library(nexora_scene STATIC
     src/Scene.cpp
+    src/PlayWorld.cpp
 )
 
 target_include_directories(nexora_scene PUBLIC
@@ -12,4 +13,7 @@ if(BUILD_TESTING)
     add_executable(nexora_datamodel_smoke tests/datamodel_smoke.cpp)
     target_link_libraries(nexora_datamodel_smoke PRIVATE nexora_scene)
     add_test(NAME nexora_datamodel_smoke COMMAND nexora_datamodel_smoke)
+    add_executable(nexora_play_smoke tests/play_smoke.cpp)
+    target_link_libraries(nexora_play_smoke PRIVATE nexora_scene)
+    add_test(NAME nexora_play_smoke COMMAND nexora_play_smoke)
 endif()

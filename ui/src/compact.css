@@ -1,0 +1,32 @@
+/* Phone landscape layout. Sizes come from these tokens. */
+.studio { --control: 32px; --gap: 3px; --text: 12px; }
+
+@media (max-height: 500px) {
+  .studio .topbar { height: 34px; min-height: 34px; }
+  .studio .ribbon-tabs { height: 24px; min-height: 24px; }
+  .studio .ribbon-tools { height: 38px; min-height: 38px; padding-block: 2px; overflow-x: auto; }
+  .studio .ribbon { height: auto; min-height: 0; }
+  .studio .tool { min-height: var(--control); height: var(--control); flex: none; font-size: var(--text); white-space: nowrap; }
+  .studio .tool kbd { display: none; }
+  .studio .statusbar { display: none; }
+  .studio .tool { padding-inline: 7px; gap: 4px; }
+  .studio .history-tool { font-size: 0; min-width: var(--control); }
+  .studio .ribbon-divider { margin-inline: 2px; }
+  .studio .workspace { gap: var(--gap); padding: var(--gap); }
+  .studio .center-column, .studio .right-column { gap: var(--gap); }
+  .studio .center-mode-bar { min-height: 30px; height: 30px; padding-block: 1px; }
+  .studio .viewport-heading { display: none; }
+  .studio .viewport-panel { min-height: 0; }
+  .studio .panel-heading { min-height: 28px; height: 28px; padding-block: 0; }
+  .studio .viewport-footer, .studio .viewport-controls, .studio .viewport-label { display: none; }
+  .studio .output-panel { max-height: 84px; }
+  .studio .tree-action { display: none; }
+  .studio .tree-row:focus-within .tree-action, .studio .tree-row.selected .tree-action { display: inline-flex; }
+}
+
+.studio.no-toolbox .toolbox { display: none; }
+.studio.no-output .output-panel { display: none; }
+
+@media (min-width: 651px) {
+  .studio.no-toolbox .workspace { grid-template-columns: minmax(0, 1fr) minmax(170px, 24%); }
+}

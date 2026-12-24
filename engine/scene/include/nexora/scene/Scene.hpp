@@ -30,6 +30,8 @@ struct SceneObject {
     Vector3Value position{0, 0, 0};
     Vector3Value size{4, 1, 2};
     Vector3Value rotation{0, 0, 0};
+    std::string color = "#a3a2a5"; // #rrggbb
+    std::string shape = "Block";   // Block, Ball or Cylinder
 
     bool anchored = false;
     bool canCollide = true;
@@ -88,6 +90,10 @@ public:
     std::vector<SceneObject*> services() const;
 
     SceneObject* createInstance(const std::string& className);
+    // For hosts that own their IDs. Fails if the ID is in use.
+    SceneObject* createInstanceAs(const std::string& className, const std::string& id) { return createInstanceWithId(className, id); }
+    // Frees destroyed Instances. Call only while no script VM or caller holds pointers to them.
+    void purgeDestroyed();
     SceneObject* createObject(const std::string& className) { return createInstance(className); }
     // Changes every time deserialize() replaces the hierarchy.
     std::uint64_t generation() const noexcept { return generation_; }

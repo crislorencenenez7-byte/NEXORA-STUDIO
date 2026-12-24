@@ -1,7 +1,5 @@
 package com.nexora.studio
 
-import org.json.JSONObject
-
 object NexoraEngine {
     private val loaded: Boolean = try {
         System.loadLibrary("nexora_android")
@@ -10,18 +8,20 @@ object NexoraEngine {
         false
     }
 
+    private external fun nativeSync(records: ByteArray): ByteArray
     private external fun nativeRun(source: ByteArray): ByteArray
+    private external fun nativePlay(command: ByteArray): ByteArray
 
-    /** Returns {"ok": Boolean, "output": String} for the web editor. */
-    fun run(source: String): String {
-        val reply = if (loaded) {
-            nativeRun(source.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8)
-        } else {
-            "0The native engine is not available on this device."
-        }
-        return JSONObject()
-            .put("ok", reply.startsWith("1"))
-            .put("output", reply.drop(1))
-            .toString()
-    }
+    /** Both return JSON for the web editor, or "" if the native engine is unavailable. */
+    @Synchronized
+    fun sync(records: String): String =
+        if (loaded) nativeSync(records.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8) else ""
+
+    @Synchronized
+    fun run(source: String): String =
+        if (loaded) nativeRun(source.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8) else ""
+
+    @Synchronized
+    fun play(command: String): String =
+        if (loaded) nativePlay(command.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8) else ""
 }

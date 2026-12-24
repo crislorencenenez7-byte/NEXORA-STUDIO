@@ -371,6 +371,12 @@ class MainActivity : Activity() {
         fun runLuau(source: String): String = NexoraEngine.run(source)
 
         @JavascriptInterface
+        fun syncScene(records: String): String = NexoraEngine.sync(records)
+
+        @JavascriptInterface
+        fun play(command: String): String = NexoraEngine.play(command)
+
+        @JavascriptInterface
         fun onPageReady() {
             mainHandler.post {
                 notifyWebUpdateAvailable()

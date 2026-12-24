@@ -1,5 +1,6 @@
 #include "nexora/LuauRuntime.hpp"
 #include "nexora/ScriptRunner.hpp"
+#include "nexora/EditorSession.hpp"
 
 #include <iostream>
 #include <string>
@@ -60,6 +61,41 @@ int main() {
     if (!hello.ok || hello.output != "hi\n") { std::cerr << "FAIL: runner output: " << hello.output; ++failures; }
     const auto broken = scripting::runScript("error('boom')");
     if (broken.ok || broken.output.find("Script:1: boom") == std::string::npos) { std::cerr << "FAIL: runner error: " << broken.output; ++failures; }
+
+    scripting::EditorSession session;
+    auto record = [](const std::string& id, const std::string& parent, const std::string& name) {
+        std::string out = id;
+        for (const std::string& field : {parent, name, std::string("Ball"), std::string("#ff0000")}) out += '\x1f' + field;
+        for (int i = 0; i < 9; ++i) out += std::string("\x1f") + "2";
+        out += std::string("\x1f") + "Part";
+        return out + '\x1e';
+    };
+    auto check = [&](bool condition, const char* label) {
+        if (!condition) { std::cerr << "FAIL: " << label << '\n'; ++failures; }
+    };
+    const std::string both = record("a", "workspace", "Tower") + record("b", "a", "Roof");
+    session.sync(both);
+    check(session.model().findById("b")->parent->id == "a", "session hierarchy");
+    session.sync(record("b", "workspace", "Roof"));
+    check(!session.model().findById("a") && session.model().findById("b"), "session delete");
+    session.sync(both);
+    check(session.model().findById("a") && session.model().findById("b")->parent->id == "a", "undo restores a deleted ID");
+    const auto ran = session.run("local p = workspace:FindFirstChild('Tower') p.Color = '#00ff00' "
+                                 "local n = Instance.new('Part') n.Name = 'Made' n.Parent = workspace print(p.Shape)");
+    check(ran.find("\"ok\":true") != std::string::npos && ran.find("Made") != std::string::npos
+        && ran.find("#00ff00") != std::string::npos, "script edits the editor world");
+    scene::DataModel reloaded;
+    std::string loadError;
+    check(reloaded.deserialize(session.model().serialize(), &loadError)
+        && reloaded.findById("a")->color == "#00ff00" && reloaded.findById("a")->shape == "Ball", "appearance survives save");
+    session.run("for i = 1, 2100 do Instance.new('Part').Parent = workspace end");
+    check(session.model().getDescendants(session.model().workspace()).size() < 10, "part limit rolls back");
+
+    const std::string edited = session.model().serialize();
+    check(session.play("start").find("HumanoidRootPart") != std::string::npos, "play starts with a character");
+    check(session.play("step\x1f" "0.05\x1f" "1\x1f" "0\x1f" "0").find("\"ok\":true") != std::string::npos, "play steps");
+    session.play("stop");
+    check(session.model().serialize() == edited, "stop leaves the edit world unchanged");
 
     if (failures) return 1;
     std::cout << "PASS: Luau safety smoke.\n";

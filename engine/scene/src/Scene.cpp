@@ -205,7 +205,7 @@ std::vector<SceneObject*> DataModel::services() const {
 
 SceneObject* DataModel::createInstanceWithId(const std::string& className, const std::string& id) {
     static const std::set<std::string> supported = {
-        "Part", "Folder", "Model", "Script", "LocalScript", "ModuleScript"
+        "Part", "Folder", "Model", "Script", "LocalScript", "ModuleScript", "SpawnLocation", "Humanoid"
     };
     if (!supported.contains(className) || id.empty() || byId_.contains(id)) return nullptr;
 
@@ -311,6 +311,17 @@ bool DataModel::clearAllChildren(SceneObject* instance) {
     return true;
 }
 
+void DataModel::purgeDestroyed() {
+    for (auto it = objects_.begin(); it != objects_.end();) {
+        if ((*it)->destroyed) {
+            byId_.erase((*it)->id);
+            it = objects_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 bool DataModel::setProperty(SceneObject* instance, std::string_view property, const PropertyValue& value) {
     if (!owns(instance) || instance->destroyed) return false;
     const std::string key(property);
@@ -346,6 +357,17 @@ bool DataModel::setProperty(SceneObject* instance, std::string_view property, co
             instance->material = *text;
             valid = true;
         }
+    } else if (key == "Color") {
+        if (const auto* text = std::get_if<std::string>(&value); text && text->size() == 7 && (*text)[0] == '#'
+            && text->find_first_not_of("0123456789abcdefABCDEF", 1) == std::string::npos) {
+            instance->color = *text;
+            valid = true;
+        }
+    } else if (key == "Shape") {
+        if (const auto* text = std::get_if<std::string>(&value); text && (*text == "Block" || *text == "Ball" || *text == "Cylinder")) {
+            instance->shape = *text;
+            valid = true;
+        }
     } else if (key == "Source") {
         if (const auto* text = std::get_if<std::string>(&value)) {
             if (instance->className == "Script" || instance->className == "LocalScript" || instance->className == "ModuleScript") {
@@ -374,6 +396,8 @@ std::optional<PropertyValue> DataModel::getProperty(const SceneObject* instance,
     if (key == "Position") return instance->position;
     if (key == "Size") return instance->size;
     if (key == "Rotation") return instance->rotation;
+    if (key == "Color") return instance->color;
+    if (key == "Shape") return instance->shape;
     if (key == "Anchored") return instance->anchored;
     if (key == "CanCollide") return instance->canCollide;
     if (key == "Transparency") return instance->transparency;
@@ -468,6 +492,7 @@ bool DataModel::isA(const SceneObject* instance, std::string_view className) con
     if (!owns(instance) || instance->destroyed) return false;
     const std::string& current = instance->className;
     if (current == className || className == "Instance") return true;
+    if (current == "SpawnLocation" && (className == "Part" || className == "BasePart" || className == "PVInstance")) return true;
     if ((current == "Part") && (className == "BasePart" || className == "PVInstance")) return true;
     if ((current == "Model") && className == "PVInstance") return true;
     if ((current == "Script" || current == "LocalScript") &&
@@ -515,6 +540,9 @@ std::string DataModel::serialize() const {
             << (item.anchored ? 1 : 0) << '\t' << (item.canCollide ? 1 : 0) << '\t'
             << item.transparency << '\t' << encode(item.material) << '\t'
             << encode(item.runContext) << '\t' << encode(item.source) << '\n';
+        if (item.className == "Part" || item.className == "SpawnLocation") {
+            out << "V\t" << encode(item.id) << '\t' << encode(item.color) << '\t' << encode(item.shape) << '\n';
+        }
         for (const auto& [name, value] : item.attributes) {
             out << "A\t" << encode(item.id) << '\t' << encode(name) << '\t'
                 << valueType(value) << '\t' << valueText(value) << '\n';
@@ -533,6 +561,7 @@ bool DataModel::deserialize(std::string_view data, std::string* error) {
     std::vector<std::pair<SceneObject*, std::string>> parents;
     std::vector<std::vector<std::string>> attributes;
     std::vector<std::vector<std::string>> tags;
+    std::vector<std::vector<std::string>> visuals;
     std::size_t lineStart = 0;
     bool headerSeen = false;
 
@@ -579,6 +608,8 @@ bool DataModel::deserialize(std::string_view data, std::string* error) {
             }
         } else if (fields[0] == "A" && fields.size() == 5) {
             attributes.push_back(fields);
+        } else if (fields[0] == "V" && fields.size() == 4) {
+            visuals.push_back(fields);
         } else if (fields[0] == "T" && fields.size() == 3) {
             tags.push_back(fields);
         } else {
@@ -598,6 +629,12 @@ bool DataModel::deserialize(std::string_view data, std::string* error) {
         if (!decode(fields[1], id) || !decode(fields[2], name) || !parsePropertyValue(fields[3], fields[4], value)) return fail("Invalid attribute record");
         SceneObject* item = candidate.findById(id);
         if (!item || !candidate.setAttribute(item, name, std::move(value))) return fail("Attribute references missing Instance");
+    }
+    for (const auto& fields : visuals) {
+        std::string id, color, shape;
+        if (!decode(fields[1], id) || !decode(fields[2], color) || !decode(fields[3], shape)) return fail("Invalid appearance record");
+        SceneObject* item = candidate.findById(id);
+        if (!item || !candidate.setProperty(item, "Color", color) || !candidate.setProperty(item, "Shape", shape)) return fail("Invalid appearance value");
     }
     for (const auto& fields : tags) {
         std::string id, tag;

@@ -447,6 +447,10 @@ int LuauRuntime::objectNewIndexThunk(lua_State* state) {
         if (!runtime->scene_.setProperty(object, "Rotation", checkVector3(state, 3))) { luaL_error(state, "NEXORA: invalid Rotation"); return 0; }
         return 0;
     }
+    if (property == "Color" || property == "Shape") {
+        if (!runtime->scene_.setProperty(object, property, std::string(luaL_checkstring(state, 3)))) { luaL_error(state, "NEXORA: invalid %s", key); return 0; }
+        return 0;
+    }
     if (property == "Anchored") {
         luaL_checktype(state, 3, LUA_TBOOLEAN);
         if (!runtime->scene_.setProperty(object, "Anchored", lua_toboolean(state, 3) != 0)) { luaL_error(state, "NEXORA: invalid Anchored"); return 0; }

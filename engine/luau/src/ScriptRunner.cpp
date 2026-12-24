@@ -6,12 +6,16 @@
 namespace nexora::scripting {
 
 RunResult runScript(std::string_view source) {
+    nexora::scene::DataModel model;
+    return runScript(model, source);
+}
+
+RunResult runScript(nexora::scene::DataModel& model, std::string_view source) {
     constexpr int maxLines = 200;
     constexpr std::size_t maxLineBytes = 2000;
 
     RunResult result;
     try {
-        nexora::scene::DataModel model;
         bool capture = false;
         int lines = 0;
         LuauRuntime runtime(ScriptContext::Server, model, [&](std::string_view message) {

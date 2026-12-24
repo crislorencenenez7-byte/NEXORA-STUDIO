@@ -24,6 +24,6 @@ jobs:
             -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address"
       - name: Build
-        run: cmake --build build -j"$(nproc)" --target nexora_datamodel_smoke nexora_luau_smoke nexora_luau_safety
+        run: cmake --build build -j"$(nproc)" --target nexora_datamodel_smoke nexora_luau_smoke nexora_luau_safety nexora_play_smoke
       - name: Test
         run: ctest --test-dir build --output-on-failure

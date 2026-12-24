@@ -1,5 +1,19 @@
 # Package changelog — 23 December 2026
 
+## 1.6.0
+
+- Baseplate template with SpawnLocation, grid and axes; New Baseplate button (Undo restores the previous world).
+- Fullscreen Play Mode with a character (Humanoid, HumanoidRootPart, six body parts), movement, jump, third-person camera, falling and respawn, all simulated in C++ on a copy of the world.
+- Compact phone layout with Toolbox and Output toggles.
+- Loading screen driven by real checks, with error and Retry.
+- Limitations: parts are static (no falling or pushing); rotated, ball and cylinder parts collide as boxes; no animation, joints or scripts during Play.
+
+## 1.5.0
+
+- The editor world now lives in a persistent native C++ DataModel. Edits are validated and stored by the engine; scripts run on the same world and their Parts appear in the Explorer and viewport.
+- Added Color and Shape to Part.
+- Limitations: Undo history and project autosave are still kept by the UI. Only Parts are shown; Folders, Models and script objects are not saved with the project.
+
 ## 1.4.1
 
 - Fixed Undo removing objects from a reopened project.
