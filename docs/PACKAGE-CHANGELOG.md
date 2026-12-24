@@ -1,5 +1,11 @@
 # Package changelog — 23 December 2026
 
+## 1.4.1
+
+- Fixed Undo removing objects from a reopened project.
+- Fixed the 3D viewport staying empty until a tool or selection changed.
+- Fixed Undo after duplicating from an Explorer row, and the empty Undo step after a transform drag.
+
 ## 1.4.0
 
 - Added a Run button to the script editor. In the Android app, scripts run in the native Luau VM and print/error lines appear in Output.

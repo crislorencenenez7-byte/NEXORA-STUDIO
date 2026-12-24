@@ -136,7 +136,7 @@ function App() {
   const [centerView, setCenterView] = useState<CenterView>('viewport')
   const [showScriptMenu, setShowScriptMenu] = useState(false)
 
-  const historyRef = useRef<SceneObject[][]>([[...initialObjects]])
+  const historyRef = useRef<SceneObject[][]>([objects])
   const historyIndexRef = useRef(0)
   const [, setHistoryRevision] = useState(0)
 
@@ -147,6 +147,7 @@ function App() {
 
   const recordHistory = useCallback((snapshot: SceneObject[]) => {
     const current = historyRef.current
+    if (JSON.stringify(current[historyIndexRef.current]) === JSON.stringify(snapshot)) return
     const next = current.slice(0, historyIndexRef.current + 1)
     next.push(snapshot.map(obj => ({
       ...obj,
@@ -839,7 +840,7 @@ function App() {
         transform.detach()
       }
     }
-  }, [objects, selectedId, activeTool])
+  }, [objects, selectedId, activeTool, showLoading])
 
   if (showLoading) return <LoadingScreen onComplete={() => setShowLoading(false)} />
 
@@ -908,8 +909,9 @@ function App() {
                     name: `${obj.name} Copy`,
                     position: [obj.position[0] + 1.5, obj.position[1], obj.position[2]] as [number, number, number]
                   }
-                  recordHistory(objectsRef.current)
-                  setObjects(previous => [...previous, copy])
+                  const next = [...objectsRef.current, copy]
+                  setObjects(next)
+                  recordHistory(next)
                   selectObject(id)
                   log(`Duplicated ${obj.name}`)
                 }, 0)
@@ -1345,7 +1347,7 @@ function App() {
       </section>
 
       <footer className="statusbar">
-        <span><span className="status-dot" /> NEXORA Studio v1.1.0</span>
+        <span><span className="status-dot" /> NEXORA Studio v1.4.1</span>
         <span><Code2 size={13} /> React + Three.js</span>
         <span>Ready</span>
       </footer>
