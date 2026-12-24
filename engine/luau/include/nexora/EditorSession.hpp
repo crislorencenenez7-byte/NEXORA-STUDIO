@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nexora/LuauRuntime.hpp"
 #include "nexora/runtime/PlayWorld.hpp"
 #include "nexora/scene/Scene.hpp"
 
@@ -16,10 +17,13 @@ class EditorSession {
 public:
     // Records are separated by 0x1E and fields by 0x1F:
     // id, parentId, name, shape, color, position xyz, rotation xyz (degrees), size xyz, className.
-    // Parts missing from the list are destroyed. Returns {"objects":[...]}.
+    // Parts missing from the list are destroyed. An optional 0x1D is followed by script
+    // records: id, parent (service name or part ID), name, class, source.
+    // Returns {"objects":[...],"scripts":[...]}.
     std::string sync(std::string_view records);
 
-    // Returns {"ok":bool,"output":"...","objects":[...]}.
+    // The source may be prefixed with a script ID and 0x1D so that `script` is set.
+    // Returns {"ok":bool,"output":"...","objects":[...],"scripts":[...]}.
     std::string run(std::string_view source);
 
     // Play-test commands, fields separated by 0x1F:
@@ -30,8 +34,14 @@ public:
 
 private:
     std::string objectsJson() const;
+    std::string scriptsJson() const;
     nexora::scene::DataModel model_;
+    void startPlayScripts();
     std::unique_ptr<nexora::runtime::PlayWorld> play_;
+    std::unique_ptr<LuauRuntime> scripts_; // declared after play_: destroyed first
+    std::string playOutput_;
+    std::string sentScenery_;
+    int outputLines_ = 0;
 };
 
 } // namespace nexora::scripting

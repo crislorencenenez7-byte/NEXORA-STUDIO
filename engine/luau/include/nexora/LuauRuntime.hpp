@@ -8,6 +8,7 @@
 #include <memory>
 #include <vector>
 #include <string_view>
+#include <vector>
 
 struct lua_State;
 
@@ -28,7 +29,12 @@ public:
     bool loadNexoraServices(std::string_view source);
 
     bool execute(std::string_view source,
-                 std::string_view chunkName = "NEXORA Script");
+                 std::string_view chunkName = "NEXORA Script",
+                 nexora::scene::SceneObject* script = nullptr);
+
+    // Play scripts: each runs on its own thread and may wait(). Call advance() every frame.
+    void startScript(nexora::scene::SceneObject* script);
+    void advance(double seconds);
 
     // Applies to every later execute() call.
     void setTimeLimit(std::chrono::milliseconds limit) noexcept { timeLimit_ = limit; }
@@ -59,6 +65,13 @@ private:
     static int objectGetFullNameThunk(lua_State* state);
     static int objectDestroyThunk(lua_State* state);
 
+    static int waitThunk(lua_State* state);
+    static int requireThunk(lua_State* state);
+    static int gameIndexThunk(lua_State* state);
+    struct Task { lua_State* thread; int ref; double wake; double since; };
+    bool resume(Task& task, int arguments);
+    std::vector<Task> tasks_;
+    double clock_ = 0;
     static void interruptThunk(lua_State* state, int gc);
     static void* allocate(void* userData, void* pointer, std::size_t oldSize, std::size_t newSize);
 

@@ -16,6 +16,6 @@ struct RunResult {
 RunResult runScript(std::string_view source);
 
 // Same, against a model the caller keeps.
-RunResult runScript(nexora::scene::DataModel& model, std::string_view source);
+RunResult runScript(nexora::scene::DataModel& model, std::string_view source, nexora::scene::SceneObject* script = nullptr);
 
 } // namespace nexora::scripting

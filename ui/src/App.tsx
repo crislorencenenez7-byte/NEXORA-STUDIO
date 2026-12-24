@@ -15,13 +15,6 @@ import StudioSystems from './StudioSystems'
 
 type ObjectType = 'Cube' | 'Sphere' | 'Cylinder'
 
-type ScriptKind = 'Script' | 'LocalScript' | 'ModuleScript'
-type ScriptDocument = {
-  id: string
-  name: string
-  kind: ScriptKind
-  source: string
-}
 
 declare global {
   interface Window {
@@ -32,7 +25,8 @@ declare global {
 }
 
 
-import { canPlay, hasEngine, runScript, syncScene, type SceneObject } from './engine'
+import { canPlay, defaultParent, hasEngine, runScript, syncScene, type Scene, type SceneObject, type ScriptDocument, type ScriptKind } from './engine'
+import { ScriptRow, ScriptServices, type ScriptActions } from './ScriptTree'
 import PlayMode from './PlayMode'
 import './compact.css'
 
@@ -55,13 +49,17 @@ function App() {
     try {
       const saved = localStorage.getItem('nexora-project-autosave')
       const parsed = saved ? JSON.parse(saved) as { objects?: SceneObject[] } : null
-      return syncScene(Array.isArray(parsed?.objects) ? parsed.objects : initialObjects)
-    } catch { return syncScene(initialObjects) }
+      return syncScene({ objects: Array.isArray(parsed?.objects) ? parsed.objects : initialObjects, scripts: [] }).objects
+    } catch { return syncScene({ objects: initialObjects, scripts: [] }).objects }
   })
   const objectsRef = useRef<SceneObject[]>(initialObjects)
   objectsRef.current = objects
 
   const [scripts, setScripts] = useState<ScriptDocument[]>(() => {
+    try {
+      const old = localStorage.getItem('nexora-project-autosave')
+      if (old && !localStorage.getItem('nexora-project-backup-v1')) localStorage.setItem('nexora-project-backup-v1', old)
+    } catch { /* storage may be unavailable or full */ }
     try {
       const saved = localStorage.getItem('nexora-project-autosave')
       const parsed = saved ? JSON.parse(saved) as { scripts?: ScriptDocument[] } : null
@@ -71,7 +69,7 @@ function App() {
             typeof item.name === 'string' &&
             typeof item.source === 'string' &&
             ['Script', 'LocalScript', 'ModuleScript'].includes(item.kind)
-          )
+          ).map(item => ({ ...item, parentId: item.parentId || defaultParent(item.kind) }))
         : []
     } catch { return [] }
   })
@@ -110,9 +108,8 @@ function App() {
 
   type CenterView = 'viewport' | 'script' | 'split'
   const [centerView, setCenterView] = useState<CenterView>('viewport')
-  const [showScriptMenu, setShowScriptMenu] = useState(false)
 
-  const historyRef = useRef<SceneObject[][]>([objects])
+  const historyRef = useRef<Scene[]>([{ objects, scripts }])
   const historyIndexRef = useRef(0)
   const [, setHistoryRevision] = useState(0)
 
@@ -121,70 +118,57 @@ function App() {
   }, [])
 
 
-  const recordHistory = useCallback((snapshot: SceneObject[]) => {
+  const recordHistory = useCallback((snapshot: Scene) => {
+    const shape = (scene: Scene) => JSON.stringify([scene.objects, scene.scripts.map(s => [s.id, s.name, s.kind, s.parentId])])
     const current = historyRef.current
-    if (JSON.stringify(current[historyIndexRef.current]) === JSON.stringify(snapshot)) return
+    if (shape(current[historyIndexRef.current]) === shape(snapshot)) return
     const next = current.slice(0, historyIndexRef.current + 1)
-    next.push(snapshot.map(obj => ({
-      ...obj,
-      position: [...obj.position] as [number, number, number],
-      rotation: [...obj.rotation] as [number, number, number],
-      scale: [...obj.scale] as [number, number, number]
-    })))
-
+    next.push(snapshot)
     if (next.length > 101) next.shift()
-
     historyRef.current = next
     historyIndexRef.current = next.length - 1
     setHistoryRevision(value => value + 1)
   }, [])
 
-  const commitObjects = useCallback((next: SceneObject[]) => {
+  // The engine validates and stores every committed change.
+  const commit = useCallback((next: Scene) => {
     const stored = syncScene(next)
-    setObjects(stored)
+    setObjects(stored.objects)
+    setScripts(stored.scripts)
+    scriptsRef.current = stored.scripts
     recordHistory(stored)
     return stored
   }, [recordHistory])
 
-  const undo = useCallback(() => {
-    if (historyIndexRef.current <= 0) return
-    historyIndexRef.current -= 1
-    const snapshot = historyRef.current[historyIndexRef.current]
-    setObjects(syncScene(snapshot))
-    setSelectedId(current =>
-      snapshot.some(obj => obj.id === current)
-        ? current
-        : snapshot[0]?.id ?? ''
-    )
+  const commitObjects = useCallback((next: SceneObject[]) =>
+    commit({ objects: next, scripts: scriptsRef.current }), [commit])
+
+  const restore = useCallback((index: number, label: string) => {
+    if (index < 0 || index >= historyRef.current.length) return
+    historyIndexRef.current = index
+    const snapshot = historyRef.current[index]
+    // Keep what has been typed since: undo moves and restores scripts, not their text.
+    const typed = new Map(scriptsRef.current.map(s => [s.id, s.source]))
+    const stored = syncScene({
+      objects: snapshot.objects,
+      scripts: snapshot.scripts.map(s => ({ ...s, source: typed.get(s.id) ?? s.source }))
+    })
+    setObjects(stored.objects)
+    setScripts(stored.scripts)
+    scriptsRef.current = stored.scripts
+    const first = stored.objects[0]?.id ?? ''
+    const has = (id: string) => stored.objects.some(obj => obj.id === id)
+    setSelectedId(current => has(current) ? current : first)
     setSelectedIds(current => {
-      const valid = [...current].filter(id =>
-        snapshot.some(obj => obj.id === id)
-      )
-      return new Set(valid.length ? valid : snapshot[0] ? [snapshot[0].id] : [])
+      const valid = [...current].filter(has)
+      return new Set(valid.length ? valid : first ? [first] : [])
     })
     setHistoryRevision(value => value + 1)
-    log('Undo')
+    log(label)
   }, [log])
 
-  const redo = useCallback(() => {
-    if (historyIndexRef.current >= historyRef.current.length - 1) return
-    historyIndexRef.current += 1
-    const snapshot = historyRef.current[historyIndexRef.current]
-    setObjects(syncScene(snapshot))
-    setSelectedId(current =>
-      snapshot.some(obj => obj.id === current)
-        ? current
-        : snapshot[0]?.id ?? ''
-    )
-    setSelectedIds(current => {
-      const valid = [...current].filter(id =>
-        snapshot.some(obj => obj.id === id)
-      )
-      return new Set(valid.length ? valid : snapshot[0] ? [snapshot[0].id] : [])
-    })
-    setHistoryRevision(value => value + 1)
-    log('Redo')
-  }, [log])
+  const undo = useCallback(() => restore(historyIndexRef.current - 1, 'Undo'), [restore])
+  const redo = useCallback(() => restore(historyIndexRef.current + 1, 'Redo'), [restore])
 
   const canUndo = historyIndexRef.current > 0
   const canRedo = historyIndexRef.current < historyRef.current.length - 1
@@ -267,29 +251,20 @@ function App() {
     log(`Exported ${format === 'nexora' ? '.nexora project' : 'scene JSON'}.`)
   }, [log, openScriptTabs, activeScriptId])
 
-  const createScript = useCallback((kind: ScriptKind) => {
+  const createScript = useCallback((kind: ScriptKind, parentId: string) => {
     const id = `script-${Date.now()}-${Math.floor(Math.random() * 10000)}`
-    const name = kind === 'Script'
-      ? 'Script'
-      : kind === 'LocalScript'
-        ? 'LocalScript'
-        : 'ModuleScript'
-    const document: ScriptDocument = {
-      id,
-      name,
-      kind,
+    const script: ScriptDocument = {
+      id, kind, parentId, name: kind,
       source: kind === 'ModuleScript'
-        ? '-- NEXORA ModuleScript\nlocal module = {}\n\nreturn module'
-        : `-- NEXORA ${kind}\\nprint("Hello from ${name}!")`
+        ? 'local module = {}\n\nreturn module'
+        : `print("Hello from ${kind}!")`
     }
-
-    setScripts(previous => [...previous, document])
+    commit({ objects: objectsRef.current, scripts: [...scriptsRef.current, script] })
     setOpenScriptTabs(previous => [...previous, id])
     setActiveScriptId(id)
     setCenterView('script')
-    setShowScriptMenu(false)
-    log(`Created ${kind}: ${name}`)
-  }, [log])
+    log(`Created ${kind}`)
+  }, [commit, log])
 
   const openScript = useCallback((id: string) => {
     setOpenScriptTabs(previous =>
@@ -311,15 +286,14 @@ function App() {
     })
   }, [activeScriptId])
 
-  const renameScript = useCallback((id: string) => {
-    const current = scriptsRef.current.find(item => item.id === id)
-    if (!current) return
-    const nextName = window.prompt('Rename script:', current.name)
-    if (!nextName?.trim()) return
-    setScripts(previous => previous.map(item =>
-      item.id === id ? { ...item, name: nextName.trim() } : item
-    ))
-  }, [])
+  const changeScript = useCallback((id: string, change: Partial<ScriptDocument>) => {
+    commit({ objects: objectsRef.current, scripts: scriptsRef.current.map(s => s.id === id ? { ...s, ...change } : s) })
+  }, [commit])
+
+  const removeScript = useCallback((id: string) => {
+    commit({ objects: objectsRef.current, scripts: scriptsRef.current.filter(s => s.id !== id) })
+    log('Deleted script. Undo brings it back.')
+  }, [commit, log])
 
   const updateScriptSource = useCallback((id: string, value: string) => {
     setScripts(previous => previous.map(item =>
@@ -349,16 +323,39 @@ function App() {
 
   const activeScript = scripts.find(item => item.id === activeScriptId) ?? null
 
+  const scriptActions: ScriptActions = {
+    activeId: activeScriptId,
+    parts: objects,
+    create: createScript,
+    open: id => openScript(id),
+    rename: (id, name) => changeScript(id, { name }),
+    move: (id, parentId) => changeScript(id, { parentId }),
+    remove: removeScript
+  }
+
+  // Close tabs of scripts that no longer exist, and leave the editor if none is open.
+  useEffect(() => {
+    const alive = new Set(scripts.map(s => s.id))
+    setOpenScriptTabs(tabs => tabs.every(id => alive.has(id)) ? tabs : tabs.filter(id => alive.has(id)))
+    if (activeScriptId && !alive.has(activeScriptId)) {
+      setActiveScriptId(null)
+      setCenterView('viewport')
+    }
+  }, [scripts, activeScriptId])
+
   const runActiveScript = () => {
     if (!activeScript) return
     try {
-      const result = runScript(activeScript.source, objectsRef.current)
+      const scene = commit({ objects: objectsRef.current, scripts: scriptsRef.current })
+      const result = runScript(activeScript, scene)
       if (!result) {
         log('Running Luau needs the NEXORA Studio Android app.')
         return
       }
       setObjects(result.objects)
-      recordHistory(result.objects)
+      setScripts(result.scripts)
+      scriptsRef.current = result.scripts
+      recordHistory({ objects: result.objects, scripts: result.scripts })
       log(`▶ Run ${activeScript.name}`)
       result.output.split('\n').filter(Boolean).forEach(line => log(line))
       log(result.ok ? '✔ Script finished.' : '✖ Script failed.')
@@ -609,7 +606,7 @@ function App() {
       controls.enabled = !event.value
 
       if (event.value) {
-        recordHistory(objectsRef.current)
+        recordHistory({ objects: objectsRef.current, scripts: scriptsRef.current })
         return
       }
 
@@ -842,7 +839,7 @@ function App() {
     visibleObjects
       .filter(obj => obj.parentId === parentId)
       .map(obj => {
-        const hasChildren = objects.some(child => child.parentId === obj.id)
+        const hasChildren = objects.some(child => child.parentId === obj.id) || scripts.some(s => s.parentId === obj.id)
         const expanded = expandedIds.has(obj.id)
         const isSelected = selectedIds.has(obj.id)
         return (
@@ -907,6 +904,7 @@ function App() {
               }}><Copy size={12} /></button>
               <button className="tree-add" title={`Add child to ${obj.name}`} onClick={() => addObject('Cube', obj.id)}><Plus size={13} /></button>
             </div>
+            {expanded && <div className="tree-scripts">{scripts.filter(s => s.parentId === obj.id).map(s => <ScriptRow key={s.id} script={s} actions={scriptActions} />)}</div>}
             {expanded && renderTree(obj.id, depth + 1)}
           </div>
         )
@@ -975,7 +973,7 @@ function App() {
 
       <nav className="ribbon">
         <div className="ribbon-tabs">
-          {['Home', 'Model', 'Assets', 'Terrain', 'Script', 'Test', 'Animation', 'Audio', 'AI', 'Visual', 'Export'].map(tab => (
+          {['Home', 'Model', 'Assets', 'Terrain', 'Test', 'Animation', 'Audio', 'AI', 'Visual', 'Export'].map(tab => (
             <button
               key={tab}
               className={activeTab === tab ? 'ribbon-tab active' : 'ribbon-tab'}
@@ -1005,7 +1003,11 @@ function App() {
           <button
             className={isPlaying ? 'tool active' : 'tool'}
             onClick={() => {
-              if (canPlay()) { setPlayOpen(true); return }
+              if (canPlay()) {
+                commit({ objects: objectsRef.current, scripts: scriptsRef.current })
+                setPlayOpen(true)
+                return
+              }
               const next = !isPlaying
               isPlayingRef.current = next
               setIsPlaying(next)
@@ -1269,36 +1271,8 @@ function App() {
                 <button className="tree-add" title="Add Part to Workspace" onClick={() => addObject('Cube', 'workspace')}><Plus size={14} /></button>
               </div>
               {expandedIds.has('workspace') && renderTree('workspace')}
-              <div className="script-explorer-heading">
-                <span><Code2 size={13} /> SCRIPTS</span>
-                <div className="script-add-menu-wrap">
-                  <button
-                    className="script-add-plus"
-                    title="Create a script"
-                    aria-expanded={showScriptMenu}
-                    onClick={() => setShowScriptMenu(value => !value)}
-                  ><Plus size={14} /></button>
-                  {showScriptMenu && (
-                    <div className="script-add-menu">
-                      <button onClick={() => createScript('Script')}>＋ Script</button>
-                      <button onClick={() => createScript('LocalScript')}>＋ LocalScript</button>
-                      <button onClick={() => createScript('ModuleScript')}>＋ ModuleScript</button>
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="script-explorer-list">
-                {scripts.map(script => (
-                  <button
-                    key={script.id}
-                    onClick={() => openScript(script.id)}
-                    onDoubleClick={() => renameScript(script.id)}
-                    title="Click to open · Double-click to rename"
-                  >
-                    <Code2 size={13} /> {script.name}
-                  </button>
-                ))}
-              </div>
+              <ScriptServices scripts={scripts} actions={scriptActions}
+                selectedPart={objects.find(obj => obj.id === selectedId)} />
               <div className="explorer-actions">
                 <button onClick={duplicateSelected} disabled={!selected}> <Copy size={12} /> Duplicate</button>
                 <button onClick={() => selected && beginRename(selected)} disabled={!selected}><Pencil size={12} /> Rename</button>
@@ -1354,7 +1328,7 @@ function App() {
       </section>
 
       <footer className="statusbar">
-        <span><span className="status-dot" /> NEXORA Studio v1.6.0</span>
+        <span><span className="status-dot" /> NEXORA Studio v1.7.0</span>
         <span><Code2 size={13} /> React + Three.js</span>
         <span>Ready</span>
       </footer>

@@ -97,6 +97,32 @@ int main() {
     session.play("stop");
     check(session.model().serialize() == edited, "stop leaves the edit world unchanged");
 
+    auto scriptRecord = [](const std::string& id, const std::string& parent, const std::string& kind, const std::string& source) {
+        return id + '\x1f' + parent + '\x1f' + id + '\x1f' + kind + '\x1f' + source + '\x1e';
+    };
+    const std::string world = record("floor", "workspace", "Floor");
+    session.sync(world + '\x1d'
+        + scriptRecord("Mod", "ReplicatedStorage", "ModuleScript", "return { green = '#00ff00' }")
+        + scriptRecord("Painter", "floor", "Script",
+            "local m = require(game.ReplicatedStorage.Mod) task.wait(0.2) script.Parent.Color = m.green print('painted', workspace.Floor.Color)")
+        + scriptRecord("Client", "StarterPlayerScripts", "LocalScript", "print('client') while true do wait() end")
+        + scriptRecord("Idle", "ReplicatedStorage", "Script", "print('must not run')"));
+    check(session.model().findById("Painter")->parent->id == "floor", "script under a part");
+    check(session.model().findById("Client")->parent->name == "StarterPlayerScripts", "script under StarterPlayerScripts");
+    scene::DataModel copy;
+    check(copy.deserialize(session.model().serialize(), &loadError) && copy.findById("Client")->parent->name == "StarterPlayerScripts",
+          "script hierarchy survives save");
+    std::string started = session.play("start");
+    check(started.find("client") != std::string::npos && started.find("must not run") == std::string::npos, "only eligible scripts run");
+    std::string log;
+    for (int i = 0; i < 6; ++i) log += session.play("step\x1f" "0.05\x1f" "0\x1f" "0\x1f" "0");
+    check(log.find("painted\\u0009#00ff00") != std::string::npos, "wait, require and script.Parent work in Play");
+    session.play("stop");
+    check(session.model().findById("floor")->color == "#ff0000", "play changes are discarded");
+    session.sync(world + '\x1d');
+    check(!session.model().findById("Painter") && !session.model().findById("Mod"), "scripts are deleted");
+    check(session.run("Spin\x1dwait()").find("only works in Play") != std::string::npos, "wait outside play");
+
     if (failures) return 1;
     std::cout << "PASS: Luau safety smoke.\n";
     return 0;

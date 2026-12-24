@@ -1,5 +1,12 @@
 # Package changelog — 23 December 2026
 
+## 1.7.0
+
+- Scripts are engine Instances under real services or Parts, with create, rename, move, delete and undo.
+- Scripts run in Play Mode: Script (Workspace, ServerScriptService) and LocalScript (StarterPlayerScripts, StarterCharacterScripts), with wait/task.wait, require, script and script.Parent.
+- Fixed: new scripts were a single comment; Color and Shape read as nil; scripts read stale workspace values.
+- Limitations: no events (such as Touched), no client/server separation, no autocomplete yet.
+
 ## 1.6.0
 
 - Baseplate template with SpawnLocation, grid and axes; New Baseplate button (Undo restores the previous world).

@@ -30,3 +30,23 @@
 @media (min-width: 651px) {
   .studio.no-toolbox .workspace { grid-template-columns: minmax(0, 1fr) minmax(170px, 24%); }
 }
+
+/* Script containers in the Explorer */
+.script-container-row { display: flex; align-items: center; justify-content: space-between; min-height: 28px; font-weight: 600; font-size: 12px; overflow-wrap: anywhere; }
+.script-container-row button, .script-kind-menu button, .script-row button, .script-row select, .script-row input { min-height: 28px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; font-size: 12px; }
+.script-kind-menu { display: flex; flex-direction: column; background: #243043; border-radius: 6px; padding: 2px; }
+.script-row { padding-left: 10px; border-radius: 4px; }
+.script-row.active { background: #2563a840; }
+.script-row .script-name { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; }
+.script-row input { width: 100%; background: #0d1117; }
+.script-row-actions { display: flex; gap: 4px; align-items: center; }
+.script-row-actions select { flex: 1; min-width: 0; background: #1b2330; }
+.script-row-actions .danger { background: #c43c3c; }
+.script-nested { padding-left: 10px; }
+.tree-scripts { padding-left: 18px; }
+
+@media (max-height: 500px) {
+  .studio .right-column { grid-template-rows: minmax(0, 2fr) minmax(0, 1fr); }
+  .studio .right-column > .explorer-panel { flex: 2 1 0; min-height: 0; }
+  .studio .right-column > .properties-panel { flex: 1 1 0; min-height: 0; }
+}

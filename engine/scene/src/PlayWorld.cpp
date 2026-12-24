@@ -42,8 +42,9 @@ PlayWorld::PlayWorld(std::string_view editSnapshot) {
 
 void PlayWorld::collectColliders() {
     bool haveSpawn = false;
+    colliders_.clear();
     for (auto* item : model_.getDescendants(model_.workspace())) {
-        if (item->destroyed || !model_.isA(item, "BasePart")) continue;
+        if (item->destroyed || !model_.isA(item, "BasePart") || (character_ && item->parent == character_)) continue;
         // Bounding box of the part after rotating it (XYZ order, degrees).
         const double toRadians = std::acos(-1.0) / 180;
         const double a = std::cos(item->rotation.x * toRadians), b = std::sin(item->rotation.x * toRadians);
@@ -160,6 +161,7 @@ void PlayWorld::substep(double seconds, const PlayInput& input) {
 
 void PlayWorld::step(double seconds, const PlayInput& input) {
     if (!ok() || !std::isfinite(seconds) || !std::isfinite(input.moveX) || !std::isfinite(input.moveZ)) return;
+    readScriptChanges();
     double remaining = std::clamp(seconds, 0.0, 0.1);
     while (remaining > 1e-9) {
         const double slice = std::min(remaining, tick);
@@ -169,7 +171,36 @@ void PlayWorld::step(double seconds, const PlayInput& input) {
     placeRig();
 }
 
+scene::SceneObject* PlayWorld::rootPart() const noexcept {
+    for (auto* child : character_->children) {
+        if (child->name == "HumanoidRootPart") return child;
+    }
+    return nullptr;
+}
+
+void PlayWorld::readScriptChanges() {
+    collectColliders(); // scripts may move, add or remove parts
+    // A script that moved the root part has teleported the character.
+    if (const auto* root = rootPart()) {
+        const auto& p = root->position;
+        if (std::fabs(p.x - placed_.x) + std::fabs(p.y - placed_.y) + std::fabs(p.z - placed_.z) > 1e-6) {
+            feet_ = {p.x, p.y - rig[0].y, p.z};
+            velocityY_ = 0;
+        }
+    }
+    for (auto* child : character_->children) {
+        if (child->className != "Humanoid") continue;
+        for (const auto& [name, value] : child->attributes) {
+            const auto* number = std::get_if<double>(&value);
+            if (!number || !std::isfinite(*number)) continue;
+            if (name == "WalkSpeed") walk_ = std::clamp(*number, 0.0, 100.0);
+            if (name == "JumpPower") jump_ = std::clamp(*number, 0.0, 200.0);
+        }
+    }
+}
+
 void PlayWorld::placeRig() {
+    placed_ = {feet_.x, feet_.y + rig[0].y, feet_.z};
     const double degrees = yaw_ * 180 / std::acos(-1.0);
     for (auto* child : character_->children) {
         for (const auto& limb : rig) {

@@ -31,6 +31,7 @@ export default function PlayMode({ onStop }: { onStop: () => void }) {
   const [showTree, setShowTree] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [output, setOutput] = useState<string[]>([])
 
   useEffect(() => {
     const host = hostRef.current
@@ -56,9 +57,25 @@ export default function PlayMode({ onStop }: { onStop: () => void }) {
     scene.add(sun)
     const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1000)
 
-    const scenery = (start.world ?? []).map(makeMesh)
-    scenery.forEach(mesh => scene.add(mesh))
-    const rig = new Map(start.character.map(part => [part.id, makeMesh(part)]))
+    let scenery: THREE.Mesh[] = []
+    const dispose = (mesh: THREE.Mesh) => {
+      scene.remove(mesh)
+      mesh.geometry.dispose()
+      ;(mesh.material as THREE.Material).dispose()
+    }
+    // Scripts can change the world, so the engine resends it when it differs.
+    const rebuild = (parts: RigPart[]) => {
+      scenery.forEach(dispose)
+      scenery = parts.map(makeMesh)
+      scenery.forEach(mesh => scene.add(mesh))
+    }
+    const report = (state: PlayState) => {
+      const lines = state.output?.split('\n').filter(Boolean)
+      if (lines?.length) setOutput(previous => [...previous, ...lines].slice(-6))
+      if (state.world) rebuild(state.world)
+    }
+    report(start)
+    const rig = new Map(start.character.filter(part => part.className === 'Part').map(part => [part.id, makeMesh(part)]))
     rig.forEach(mesh => scene.add(mesh))
     setState(start)
 
@@ -126,6 +143,7 @@ export default function PlayMode({ onStop }: { onStop: () => void }) {
       const moveZ = -Math.cos(yaw) * forward - Math.sin(yaw) * right
       const next = playCommand('step', seconds, moveX, moveZ, jump.current || keys.has('Space') ? 1 : 0)
       if (!next) return
+      report(next)
       next.character.forEach(part => { const mesh = rig.get(part.id); if (mesh) place(mesh, part) })
       if (now - lastUi > 150) { setState(next); lastUi = now }
 
@@ -146,10 +164,7 @@ export default function PlayMode({ onStop }: { onStop: () => void }) {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onKey)
       window.removeEventListener('blur', release)
-      ;[...scenery, ...rig.values()].forEach(mesh => {
-        mesh.geometry.dispose()
-        ;(mesh.material as THREE.Material).dispose()
-      })
+      ;[...scenery, ...rig.values()].forEach(dispose)
       renderer.dispose()
       canvas.remove()
       playCommand('stop')
@@ -180,6 +195,7 @@ export default function PlayMode({ onStop }: { onStop: () => void }) {
         <button className="play-stop" onClick={onStop}>■ Stop</button>
       </div>
       {error && <div className="play-error">{error}</div>}
+      {output.length > 0 && <pre className="play-output">{output.join('\n')}</pre>}
       {showTree && state && (
         <aside className="play-tree">
           <div>▾ Workspace</div>

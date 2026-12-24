@@ -19,6 +19,16 @@ using nexora::scene::Vector3Value;
 
 
 namespace {
+// Members of these change while a script runs, so Luau must not cache them at load time.
+char* compile(std::string_view source, size_t* size) {
+    static const char* changing[] = {"workspace", "game", "script", nullptr};
+    lua_CompileOptions options{};
+    options.optimizationLevel = 1;
+    options.debugLevel = 1;
+    options.mutableGlobals = changing;
+    return luau_compile(source.data(), source.size(), &options, size);
+}
+
 constexpr const char* OBJECT_METATABLE = "NEXORA.SceneObject";
 
 const char* contextName(ScriptContext context) {
@@ -270,7 +280,20 @@ void LuauRuntime::registerEngineApi() {
     lua_pushlightuserdata(state_, this);
     lua_pushcclosure(state_, &LuauRuntime::getServiceThunk, "game.GetService", 1);
     lua_setfield(state_, -2, "GetService");
+    lua_newtable(state_);
+    lua_pushcfunction(state_, &LuauRuntime::gameIndexThunk, "game.__index");
+    lua_setfield(state_, -2, "__index");
+    lua_setmetatable(state_, -2);
     lua_setglobal(state_, "game");
+
+    lua_newtable(state_);
+    lua_pushcfunction(state_, &LuauRuntime::waitThunk, "task.wait");
+    lua_setfield(state_, -2, "wait");
+    lua_setglobal(state_, "task");
+    lua_pushcfunction(state_, &LuauRuntime::waitThunk, "wait");
+    lua_setglobal(state_, "wait");
+    lua_pushcfunction(state_, &LuauRuntime::requireThunk, "require");
+    lua_setglobal(state_, "require");
 }
 
 int LuauRuntime::instanceNewThunk(lua_State* state) {
@@ -309,6 +332,17 @@ int LuauRuntime::objectIndexThunk(lua_State* state) {
 
     if (property == "Name") {
         lua_pushlstring(state, object->name.data(), object->name.size());
+        return 1;
+    }
+    if (property == "Color" || property == "Shape") {
+        const std::string& value = property == "Color" ? object->color : object->shape;
+        lua_pushlstring(state, value.data(), value.size());
+        return 1;
+    }
+    if (object->className == "Humanoid" && (property == "WalkSpeed" || property == "JumpPower")) {
+        const auto found = object->attributes.find(property);
+        const auto* number = found == object->attributes.end() ? nullptr : std::get_if<double>(&found->second);
+        if (number) lua_pushnumber(state, *number); else lua_pushnil(state);
         return 1;
     }
     if (property == "ClassName") {
@@ -411,6 +445,9 @@ int LuauRuntime::objectIndexThunk(lua_State* state) {
         return 1;
     }
 
+    for (auto* child : object->children) {
+        if (!child->destroyed && child->name == property) { pushObject(state, child); return 1; }
+    }
     lua_pushnil(state);
     return 1;
 }
@@ -445,6 +482,10 @@ int LuauRuntime::objectNewIndexThunk(lua_State* state) {
     }
     if (property == "Rotation") {
         if (!runtime->scene_.setProperty(object, "Rotation", checkVector3(state, 3))) { luaL_error(state, "NEXORA: invalid Rotation"); return 0; }
+        return 0;
+    }
+    if (object->className == "Humanoid" && (property == "WalkSpeed" || property == "JumpPower")) {
+        runtime->scene_.setAttribute(object, property, static_cast<double>(luaL_checknumber(state, 3)));
         return 0;
     }
     if (property == "Color" || property == "Shape") {
@@ -661,9 +702,7 @@ bool LuauRuntime::loadNexoraServices(std::string_view source) {
     }
 
     size_t bytecodeSize = 0;
-    char* bytecode = luau_compile(
-        source.data(), source.size(), nullptr, &bytecodeSize
-    );
+    char* bytecode = compile(source, &bytecodeSize);
 
     if (!bytecode) {
         write("[NEXORA Luau] Services compilation failed.");
@@ -703,7 +742,8 @@ bool LuauRuntime::loadNexoraServices(std::string_view source) {
 }
 
 bool LuauRuntime::execute(std::string_view source,
-                          std::string_view chunkName) {
+                          std::string_view chunkName,
+                          nexora::scene::SceneObject* script) {
     if (!state_) return false;
 
     if (!servicesLoaded_) {
@@ -712,9 +752,7 @@ bool LuauRuntime::execute(std::string_view source,
     }
 
     size_t bytecodeSize = 0;
-    char* bytecode = luau_compile(
-        source.data(), source.size(), nullptr, &bytecodeSize
-    );
+    char* bytecode = compile(source, &bytecodeSize);
 
     if (!bytecode) {
         write("[NEXORA Luau] Compilation failed: no bytecode produced.");
@@ -723,6 +761,10 @@ bool LuauRuntime::execute(std::string_view source,
 
     lua_State* thread = lua_newthread(state_);
     luaL_sandboxthread(thread);
+    if (script) {
+        pushObject(thread, script);
+        lua_setglobal(thread, "script");
+    }
 
     const std::string name(chunkName);
     const int loadStatus = luau_load(
@@ -741,6 +783,97 @@ bool LuauRuntime::execute(std::string_view source,
     lua_pop(state_, 1); // release the script thread
     lua_gc(state_, LUA_GCCOLLECT, 0);
     return ok;
+}
+
+int LuauRuntime::waitThunk(lua_State* state) {
+    const double seconds = luaL_optnumber(state, 1, 0);
+    if (!lua_isyieldable(state)) luaL_error(state, "NEXORA: wait() only works in Play scripts");
+    lua_pushnumber(state, seconds);
+    return lua_yield(state, 1);
+}
+
+int LuauRuntime::requireThunk(lua_State* state) {
+    SceneObject* module = checkObject(state, 1);
+    if (module->destroyed || module->className != "ModuleScript") luaL_error(state, "NEXORA: require() needs a ModuleScript");
+
+    luaL_findtable(state, LUA_REGISTRYINDEX, "nexora_modules", 1);
+    lua_getfield(state, -1, module->id.c_str());
+    if (!lua_isnil(state, -1)) return 1;
+    lua_pop(state, 1);
+
+    lua_State* thread = lua_newthread(state);
+    luaL_sandboxthread(thread);
+    pushObject(thread, module);
+    lua_setglobal(thread, "script");
+    const std::string chunk = "=" + module->name;
+    size_t size = 0;
+    char* bytecode = compile(module->source, &size);
+    const int status = luau_load(thread, chunk.c_str(), bytecode, size, 0);
+    std::free(bytecode);
+    if (status != 0) luaL_error(state, "%s", lua_tostring(thread, -1));
+    lua_xmove(thread, state, 1);
+    lua_call(state, 0, 1); // a module body cannot wait()
+    lua_pushvalue(state, -1);
+    lua_setfield(state, -4, module->id.c_str());
+    return 1;
+}
+
+int LuauRuntime::gameIndexThunk(lua_State* state) {
+    const char* name = luaL_checkstring(state, 2);
+    if (auto* service = handleScene(state).getService(name)) pushObject(state, service);
+    else lua_pushnil(state);
+    return 1;
+}
+
+bool LuauRuntime::resume(Task& task, int arguments) {
+    deadline_ = std::chrono::steady_clock::now() + timeLimit_;
+    const int status = lua_resume(task.thread, nullptr, arguments);
+    deadline_ = std::chrono::steady_clock::time_point::max();
+    if (status == LUA_YIELD) {
+        const double seconds = lua_gettop(task.thread) > 0 ? lua_tonumber(task.thread, -1) : 0;
+        lua_settop(task.thread, 0);
+        task.since = clock_;
+        task.wake = clock_ + (seconds > 0 ? seconds : 0);
+        return true;
+    }
+    if (status != LUA_OK) {
+        const char* error = lua_tostring(task.thread, -1);
+        write(error ? error : "Script failed.");
+    }
+    lua_unref(state_, task.ref);
+    return false;
+}
+
+void LuauRuntime::startScript(nexora::scene::SceneObject* script) {
+    if (!state_ || !servicesLoaded_ || !script) return;
+    size_t size = 0;
+    char* bytecode = compile(script->source, &size);
+    Task task{lua_newthread(state_), 0, clock_, clock_};
+    task.ref = lua_ref(state_, -1);
+    lua_pop(state_, 1);
+    luaL_sandboxthread(task.thread);
+    pushObject(task.thread, script);
+    lua_setglobal(task.thread, "script");
+    const std::string chunk = "=" + script->name;
+    const int status = luau_load(task.thread, chunk.c_str(), bytecode, size, 0);
+    std::free(bytecode);
+    if (status != 0) {
+        write(lua_tostring(task.thread, -1));
+        lua_unref(state_, task.ref);
+        return;
+    }
+    if (resume(task, 0)) tasks_.push_back(task);
+}
+
+void LuauRuntime::advance(double seconds) {
+    clock_ += seconds;
+    for (std::size_t i = 0; i < tasks_.size();) {
+        Task task = tasks_[i];
+        if (task.wake > clock_) { ++i; continue; }
+        lua_pushnumber(task.thread, clock_ - task.since);
+        if (resume(task, 1)) tasks_[i++] = task;
+        else tasks_.erase(tasks_.begin() + static_cast<std::ptrdiff_t>(i));
+    }
 }
 
 } // namespace nexora::scripting

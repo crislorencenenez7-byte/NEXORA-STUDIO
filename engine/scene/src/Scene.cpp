@@ -182,6 +182,20 @@ void DataModel::initializeServices() {
         byId_.emplace(raw->id, raw);
         services_.emplace(name, raw);
     }
+    // Permanent containers inside StarterPlayer.
+    for (const char* name : {"StarterPlayerScripts", "StarterCharacterScripts"}) {
+        auto service = std::make_unique<SceneObject>();
+        service->id = std::string("service:") + name;
+        service->className = name;
+        service->name = name;
+        service->isService = true;
+        service->parent = services_.at("StarterPlayer");
+        SceneObject* raw = service.get();
+        raw->parent->children.push_back(raw);
+        objects_.push_back(std::move(service));
+        byId_.emplace(raw->id, raw);
+        services_.emplace(name, raw);
+    }
 }
 
 SceneObject* DataModel::root() noexcept { return root_.get(); }
@@ -602,7 +616,7 @@ bool DataModel::deserialize(std::string_view data, std::string* error) {
                 !parseBool(fields[15], item->canCollide) || !parseDouble(fields[16], item->transparency)) return fail("Invalid Instance property value");
             if (item->transparency < 0 || item->transparency > 1 || item->size.x < 0 || item->size.y < 0 || item->size.z < 0) return fail("Instance property out of range");
             if (item->isService) {
-                if (!parentId.empty() && parentId != candidate.root()->id) return fail("Service must remain under DataModel root");
+                if (!parentId.empty() && parentId != item->parent->id) return fail("Service must keep its place");
             } else {
                 parents.emplace_back(item, parentId);
             }

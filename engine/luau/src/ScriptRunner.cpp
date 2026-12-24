@@ -10,7 +10,7 @@ RunResult runScript(std::string_view source) {
     return runScript(model, source);
 }
 
-RunResult runScript(nexora::scene::DataModel& model, std::string_view source) {
+RunResult runScript(nexora::scene::DataModel& model, std::string_view source, nexora::scene::SceneObject* script) {
     constexpr int maxLines = 200;
     constexpr std::size_t maxLineBytes = 2000;
 
@@ -33,7 +33,7 @@ RunResult runScript(nexora::scene::DataModel& model, std::string_view source) {
             return result;
         }
         capture = true;
-        result.ok = runtime.execute(source, "=Script");
+        result.ok = runtime.execute(source, "=Script", script);
     } catch (const std::exception& error) {
         result.ok = false;
         result.output += error.what();

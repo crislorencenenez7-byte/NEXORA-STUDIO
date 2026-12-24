@@ -14,3 +14,4 @@
 .play-joystick { position: absolute; left: 24px; bottom: 20px; width: 112px; height: 112px; border-radius: 50%; background: #151b2480; display: grid; place-items: center; touch-action: none; }
 .play-joystick div { width: 48px; height: 48px; border-radius: 50%; background: #ffffffc0; pointer-events: none; }
 .play-mode .play-jump { position: absolute; right: 28px; bottom: 32px; width: 80px; height: 80px; border-radius: 50%; }
+.play-output { position: absolute; top: 56px; right: 8px; max-width: 45%; margin: 0; padding: 6px 8px; border-radius: 6px; background: #151b24cc; font-size: 11px; white-space: pre-wrap; pointer-events: none; }

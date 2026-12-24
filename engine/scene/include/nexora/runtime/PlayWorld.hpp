@@ -45,6 +45,8 @@ private:
     void respawn();
     void substep(double seconds, const PlayInput& input);
     void placeRig();
+    void readScriptChanges();
+    scene::SceneObject* rootPart() const noexcept;
     bool overlaps(const Box& box, double x, double y, double z) const noexcept;
 
     scene::DataModel model_;
@@ -52,6 +54,7 @@ private:
     std::vector<Box> colliders_;
     scene::Vector3Value feet_{};
     scene::Vector3Value spawn_{0, 10, 0};
+    scene::Vector3Value placed_{};
     double velocityY_ = 0, yaw_ = 0, walk_ = 16, jump_ = 50;
     bool grounded_ = false;
     int respawns_ = 0;

@@ -16,7 +16,8 @@ type EngineObject = { id: string; parentId: string; name: string; shape: string;
 
 const SHAPES = { Cube: 'Block', Sphere: 'Ball', Cylinder: 'Cylinder' } as const
 const TYPES: Record<string, SceneObject['type']> = { Block: 'Cube', Ball: 'Sphere', Cylinder: 'Cylinder' }
-const clean = (text: string) => text.replace(/[\x1e\x1f]/g, ' ')
+const clean = (text: string) => text.replace(/[\x1d\x1e\x1f]/g, ' ')
+const cleanSource = (text: string) => text.replace(/[\x1d\x1e\x1f]/g, '')
 const degrees = (value: number) => value * 180 / Math.PI
 const radians = (value: number) => value * Math.PI / 180
 // Removes the tiny error left by the degree conversion, so Undo compares equal states.
@@ -43,28 +44,51 @@ function fromEngine(items: EngineObject[], order: SceneObject[]): SceneObject[] 
     .sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length))
 }
 
+export type ScriptKind = 'Script' | 'LocalScript' | 'ModuleScript'
+export type ScriptDocument = { id: string; name: string; kind: ScriptKind; source: string; parentId: string }
+export type Scene = { objects: SceneObject[]; scripts: ScriptDocument[] }
+
+export const SERVICES = ['Workspace', 'ReplicatedStorage', 'ServerScriptService', 'ServerStorage', 'StarterPlayerScripts', 'StarterCharacterScripts']
+export const defaultParent = (kind: ScriptKind) =>
+  kind === 'Script' ? 'ServerScriptService' : kind === 'LocalScript' ? 'StarterPlayerScripts' : 'ReplicatedStorage'
+
+function orderScripts(items: ScriptDocument[], order: ScriptDocument[]) {
+  const rank = new Map(order.map((item, index) => [item.id, index]))
+  return [...items].sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length))
+}
+
 export const hasEngine = () => Boolean(window.NexoraAndroid?.syncScene)
 
 /** Sends the proposed scene to the engine and returns what the engine now holds. */
-export function syncScene(next: SceneObject[]): SceneObject[] {
-  if (!window.NexoraAndroid?.syncScene) return next
-  const records = next.map(o => [
+export function syncScene(next: Scene): Scene {
+  // A script goes away with the part that holds it.
+  const ids = new Set(next.objects.map(o => o.id))
+  const scripts = next.scripts.filter(s => SERVICES.includes(s.parentId) || ids.has(s.parentId))
+  const local = { objects: next.objects, scripts }
+  if (!window.NexoraAndroid?.syncScene) return local
+  const records = next.objects.map(o => [
     o.id, o.parentId, clean(o.name), SHAPES[o.type] ?? 'Block', o.color,
     ...o.position, ...o.rotation.map(degrees), ...o.scale, o.className ?? 'Part'
   ].join('\x1f')).join('\x1e')
+  const code = scripts.map(s => [s.id, s.parentId, clean(s.name), s.kind, cleanSource(s.source)].join('\x1f')).join('\x1e')
   try {
-    const reply = window.NexoraAndroid.syncScene(records)
-    return reply ? fromEngine((JSON.parse(reply) as { objects: EngineObject[] }).objects, next) : next
+    const reply = window.NexoraAndroid.syncScene(`${records}\x1d${code}`)
+    if (!reply) return local
+    const stored = JSON.parse(reply) as { objects: EngineObject[]; scripts: ScriptDocument[] }
+    return { objects: fromEngine(stored.objects, next.objects), scripts: orderScripts(stored.scripts, scripts) }
   } catch {
-    return next
+    return local
   }
 }
 
-export function runScript(source: string, current: SceneObject[]) {
-  const reply = window.NexoraAndroid?.runLuau?.(source)
+export function runScript(script: ScriptDocument, current: Scene) {
+  const reply = window.NexoraAndroid?.runLuau?.(`${script.id}\x1d${script.source}`)
   if (!reply) return null
-  const result = JSON.parse(reply) as { ok: boolean; output: string; objects: EngineObject[] }
-  return { ok: result.ok, output: result.output, objects: fromEngine(result.objects, current) }
+  const result = JSON.parse(reply) as { ok: boolean; output: string; objects: EngineObject[]; scripts: ScriptDocument[] }
+  return {
+    ok: result.ok, output: result.output,
+    objects: fromEngine(result.objects, current.objects), scripts: orderScripts(result.scripts, current.scripts)
+  }
 }
 
 export type RigPart = {
@@ -73,7 +97,7 @@ export type RigPart = {
 }
 export type PlayState = {
   ok: boolean; grounded: boolean; respawns: number; walkSpeed: number; jumpPower: number
-  root: string; feet: Triple; character: RigPart[]; world?: RigPart[]
+  root: string; feet: Triple; character: RigPart[]; world?: RigPart[]; output?: string
 }
 
 export const canPlay = () => Boolean(window.NexoraAndroid?.play)
