@@ -3,6 +3,7 @@
 #include "nexora/EditorSession.hpp"
 
 #include <iostream>
+#include <chrono>
 #include <string>
 
 using namespace nexora;
@@ -122,6 +123,25 @@ int main() {
     session.sync(world + '\x1d');
     check(!session.model().findById("Painter") && !session.model().findById("Mod"), "scripts are deleted");
     check(session.run("Spin\x1dwait()").find("only works in Play") != std::string::npos, "wait outside play");
+
+    session.run("local f = Instance.new('Folder') f.Name = 'Kept' f.Parent = workspace f:SetAttribute('n', 5) "
+                "local p = Instance.new('Part') p.Name = 'Inside' p.Parent = f");
+    const std::string whole = session.save();
+    scripting::EditorSession reopened;
+    check(reopened.load(whole) && reopened.save() == whole, "folders and attributes survive reopening");
+    check(!reopened.load("not a project") && reopened.save() == whole, "bad data is rejected");
+    check(session.run("for i = 1, 30000 do Instance.new('Folder') end").find("too many Instances") != std::string::npos, "instance limit");
+    check(session.save().size() < 100000, "unparented Instances are not saved");
+    check(reopened.run("workspace.Kept.Name = string.rep('x', 500)").find("too long") != std::string::npos, "name limit");
+
+    scripting::EditorSession busy;
+    std::string many = record("floor", "workspace", "Floor") + '\x1d';
+    for (int i = 0; i < 6; ++i) many += scriptRecord("Loop" + std::to_string(i), "Workspace", "Script", "while true do end");
+    busy.sync(many);
+    const auto began = std::chrono::steady_clock::now();
+    busy.play("start");
+    check(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(900), "one frame cannot run every runaway script");
+    busy.play("stop");
 
     if (failures) return 1;
     std::cout << "PASS: Luau safety smoke.\n";

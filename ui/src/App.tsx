@@ -18,7 +18,9 @@ type ObjectType = 'Cube' | 'Sphere' | 'Cylinder'
 
 declare global {
   interface Window {
-    NexoraAndroid?: { onPageReady: () => void; downloadUpdate: () => void; runLuau?: (source: string) => string; syncScene?: (records: string) => string; play?: (command: string) => string }
+    nexoraFileOpened?: (text: string) => void
+    nexoraFileMessage?: (text: string) => void
+    NexoraAndroid?: { onPageReady: () => void; downloadUpdate: () => void; runLuau?: (source: string) => string; syncScene?: (records: string) => string; play?: (command: string) => string; saveWorld?: () => string; loadWorld?: (data: string) => boolean; saveFile?: (name: string, content: string) => void; openFile?: () => void }
     onNexoraUpdateAvailable?: (version: string) => void
     onNexoraUpdateStatus?: (status: string, progress: number) => void
   }
@@ -29,6 +31,8 @@ import { canPlay, defaultParent, hasEngine, runScript, syncScene, type Scene, ty
 import { KINDS, ScriptRow, ScriptServices, type ScriptActions } from './ScriptTree'
 import PlayMode from './PlayMode'
 import './compact.css'
+import ProjectPanel from './ProjectPanel'
+import { keepVersion, openFile, parseProject, restoreSavedWorld, saveFile, type ProjectData } from './project'
 
 const initialObjects: SceneObject[] = [
   { id: 'base', name: 'Baseplate', type: 'Cube', position: [0, -0.5, 0], rotation: [0, 0, 0], scale: [128, 1, 128], color: '#737b83', parentId: 'workspace' },
@@ -36,6 +40,7 @@ const initialObjects: SceneObject[] = [
 ]
 
 function App() {
+  useState(restoreSavedWorld) // must stay the first state: it prepares the engine
   const studioRef = useRef<HTMLElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
   const meshMap = useRef<Map<string, THREE.Mesh>>(new Map())
@@ -189,6 +194,7 @@ function App() {
   const [showLoading, setShowLoading] = useState(true)
   const finishLoading = useCallback(() => setShowLoading(false), [])
   const [playOpen, setPlayOpen] = useState(false)
+  const [projectOpen, setProjectOpen] = useState(false)
   const [workspaceMenu, setWorkspaceMenu] = useState(false)
   const [showToolbox, setShowToolbox] = useState(() => window.innerHeight > 500)
   const [showOutput, setShowOutput] = useState(() => window.innerHeight > 500)
@@ -215,42 +221,26 @@ function App() {
     }
   }, [])
 
+  const projectText = useCallback(() => JSON.stringify({
+    format: 'nexora-project',
+    version: 2,
+    name: 'Untitled Project',
+    objects: objectsRef.current,
+    scripts: scriptsRef.current,
+    world: window.NexoraAndroid?.saveWorld?.() || undefined,
+    openScriptTabs,
+    activeScriptId
+  }), [openScriptTabs, activeScriptId])
+
   const saveProject = useCallback(() => {
-    const payload = {
-      format: 'nexora-project',
-      version: 2,
-      name: 'Untitled Project',
-      objects: objectsRef.current,
-      scripts: scriptsRef.current,
-      openScriptTabs,
-      activeScriptId
-    }
-    try { localStorage.setItem('nexora-project-autosave', JSON.stringify(payload)) } catch { /* storage may be unavailable */ }
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url; anchor.download = 'Untitled-Project.nexora'; anchor.click()
-    URL.revokeObjectURL(url)
-    log('Project saved and .nexora file export started.')
-  }, [log, openScriptTabs, activeScriptId])
+    try { localStorage.setItem('nexora-project-autosave', projectText()) } catch { log('Could not save inside the app.') }
+    keepVersion()
+    log('Project saved. Use Project to save a copy to a file.')
+  }, [log, projectText])
 
   const exportProject = useCallback((format: 'nexora' | 'json') => {
-    const payload = {
-      format: 'nexora-project',
-      version: 2,
-      name: 'Untitled Project',
-      objects: objectsRef.current,
-      scripts: scriptsRef.current,
-      openScriptTabs,
-      activeScriptId
-    }
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url; anchor.download = format === 'nexora' ? 'NEXORA-Project.nexora' : 'NEXORA-Scene.json'
-    anchor.click(); URL.revokeObjectURL(url)
-    log(`Exported ${format === 'nexora' ? '.nexora project' : 'scene JSON'}.`)
-  }, [log, openScriptTabs, activeScriptId])
+    saveFile(format === 'nexora' ? 'NEXORA-Project.nexora' : 'NEXORA-Scene.json', projectText())
+  }, [projectText])
 
   const createScript = useCallback((kind: ScriptKind, parentId: string) => {
     const id = `script-${Date.now()}-${Math.floor(Math.random() * 10000)}`
@@ -314,6 +304,7 @@ function App() {
         version: 2,
         objects,
         scripts,
+        world: window.NexoraAndroid?.saveWorld?.() || undefined,
         openScriptTabs,
         activeScriptId
       }))
@@ -321,6 +312,32 @@ function App() {
       // Local storage may be unavailable or full.
     }
   }, [objects, scripts, openScriptTabs, activeScriptId])
+
+  const replaceProject = (data: ProjectData, message: string) => {
+    keepVersion()
+    if (data.world) window.NexoraAndroid?.loadWorld?.(data.world)
+    commit({ objects: data.objects, scripts: data.scripts })
+    const first = data.objects[0]?.id ?? ''
+    setSelectedId(first)
+    setSelectedIds(new Set(first ? [first] : []))
+    setProjectOpen(false)
+    log(message)
+  }
+
+  const openProjectFile = () => openFile(source => {
+    try {
+      replaceProject(parseProject(source), 'Project opened. Undo brings the previous one back.')
+    } catch (cause) {
+      log(cause instanceof Error ? cause.message : 'The file could not be opened.')
+      setShowOutput(true)
+    }
+  })
+
+  useEffect(() => {
+    window.nexoraFileMessage = message => { log(message); setShowOutput(true) }
+    const timer = window.setInterval(keepVersion, 5 * 60 * 1000)
+    return () => window.clearInterval(timer)
+  }, [log])
 
   const activeScript = scripts.find(item => item.id === activeScriptId) ?? null
 
@@ -914,6 +931,8 @@ function App() {
   return (
     <main className={`studio${showToolbox ? '' : ' no-toolbox'}${showOutput ? '' : ' no-output'}`} ref={studioRef}>
       {playOpen && <PlayMode onStop={() => setPlayOpen(false)} />}
+      {projectOpen && <ProjectPanel onClose={() => setProjectOpen(false)} onExport={() => exportProject('nexora')}
+        onOpen={openProjectFile} onRestore={data => replaceProject(data, 'Restored. Undo brings the previous project back.')} />}
       {updateVersion && (
         <section className="update-banner" role="status" aria-live="polite">
           <div className="update-banner-copy">
@@ -1026,7 +1045,9 @@ function App() {
             }])
             log('Inserted SpawnLocation. Play uses the first one in the Explorer.')
           }}>+ Spawn</button>
+          <button className="tool" onClick={() => setProjectOpen(true)}>Project</button>
           <button className="tool" onClick={() => {
+            keepVersion()
             commitObjects(initialObjects)
             setSelectedId('spawn')
             setSelectedIds(new Set(['spawn']))
@@ -1344,7 +1365,7 @@ function App() {
       </section>
 
       <footer className="statusbar">
-        <span><span className="status-dot" /> NEXORA Studio v1.7.1</span>
+        <span><span className="status-dot" /> NEXORA Studio v1.8.0</span>
         <span><Code2 size={13} /> React + Three.js</span>
         <span>Ready</span>
       </footer>

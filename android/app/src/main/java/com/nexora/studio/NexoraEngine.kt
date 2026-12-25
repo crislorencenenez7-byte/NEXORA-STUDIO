@@ -10,6 +10,8 @@ object NexoraEngine {
 
     private external fun nativeSync(records: ByteArray): ByteArray
     private external fun nativeRun(source: ByteArray): ByteArray
+    private external fun nativeSave(): ByteArray
+    private external fun nativeLoad(data: ByteArray): Boolean
     private external fun nativePlay(command: ByteArray): ByteArray
 
     /** Both return JSON for the web editor, or "" if the native engine is unavailable. */
@@ -24,4 +26,10 @@ object NexoraEngine {
     @Synchronized
     fun play(command: String): String =
         if (loaded) nativePlay(command.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8) else ""
+
+    @Synchronized
+    fun save(): String = if (loaded) nativeSave().toString(Charsets.UTF_8) else ""
+
+    @Synchronized
+    fun load(data: String): Boolean = loaded && nativeLoad(data.toByteArray(Charsets.UTF_8))
 }

@@ -213,6 +213,21 @@ void EditorSession::startPlayScripts() {
     outputLines_ = 0;
     for (auto* item : server) scripts_->startScript(item);
     for (auto* item : client) scripts_->startScript(item);
+    scripts_->advance(0);
+}
+
+std::string EditorSession::save() {
+    // Instances a script created but never parented are not part of the project.
+    model_.purgeDestroyed();
+    model_.destroyUnparented();
+    model_.purgeDestroyed();
+    return model_.serialize();
+}
+
+bool EditorSession::load(std::string_view data) {
+    if (data.size() > 4 * 1024 * 1024) return false;
+    std::string error;
+    return model_.deserialize(std::string(data), &error);
 }
 
 std::string EditorSession::play(std::string_view command) {

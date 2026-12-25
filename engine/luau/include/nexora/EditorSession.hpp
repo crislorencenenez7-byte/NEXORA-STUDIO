@@ -30,6 +30,11 @@ public:
     // "start" | "step", seconds, moveX, moveZ, jump | "tune", walkSpeed, jumpPower | "stop".
     std::string play(std::string_view command);
 
+    // The complete world, including Folders, Models and attributes.
+    std::string save();
+    // Replaces the world. Returns false and keeps the current one if the data is bad.
+    bool load(std::string_view data);
+
     nexora::scene::DataModel& model() noexcept { return model_; }
 
 private:

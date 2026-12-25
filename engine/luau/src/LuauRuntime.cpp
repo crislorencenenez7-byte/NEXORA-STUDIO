@@ -300,6 +300,7 @@ int LuauRuntime::instanceNewThunk(lua_State* state) {
     auto* runtime = static_cast<LuauRuntime*>(lua_touserdata(state, lua_upvalueindex(1)));
     if (!runtime) return 0;
     const char* className = luaL_checkstring(state, 1);
+    if (runtime->scene_.instanceCount() >= 20000) { luaL_error(state, "NEXORA: too many Instances"); return 0; }
     SceneObject* raw = runtime->scene_.createInstance(className);
     if (!raw) {
         luaL_error(state, "NEXORA: unsupported Instance class '%s'", className);
@@ -464,6 +465,11 @@ int LuauRuntime::objectNewIndexThunk(lua_State* state) {
 
     const std::string property(key);
 
+    if ((property == "Name" || property == "Source") && lua_isstring(state, 3)) {
+        size_t length = 0;
+        lua_tolstring(state, 3, &length);
+        if (length > (property == "Name" ? 100u : 200000u)) { luaL_error(state, "NEXORA: %s is too long", key); return 0; }
+    }
     if (property == "Name") {
         size_t length = 0;
         const char* value = luaL_checklstring(state, 3, &length);
@@ -848,7 +854,8 @@ void LuauRuntime::startScript(nexora::scene::SceneObject* script) {
     if (!state_ || !servicesLoaded_ || !script) return;
     size_t size = 0;
     char* bytecode = compile(script->source, &size);
-    Task task{lua_newthread(state_), 0, clock_, clock_};
+    if (tasks_.size() >= maxTasks) { write("NEXORA: too many scripts; " + script->name + " was not started."); return; }
+    Task task{lua_newthread(state_), 0, clock_, clock_, false};
     task.ref = lua_ref(state_, -1);
     lua_pop(state_, 1);
     luaL_sandboxthread(task.thread);
@@ -862,18 +869,31 @@ void LuauRuntime::startScript(nexora::scene::SceneObject* script) {
         lua_unref(state_, task.ref);
         return;
     }
-    if (resume(task, 0)) tasks_.push_back(task);
+    tasks_.push_back(task); // first runs in advance(), within the frame budget
 }
 
 void LuauRuntime::advance(double seconds) {
     clock_ += seconds;
-    for (std::size_t i = 0; i < tasks_.size();) {
-        Task task = tasks_[i];
-        if (task.wake > clock_) { ++i; continue; }
-        lua_pushnumber(task.thread, clock_ - task.since);
-        if (resume(task, 1)) tasks_[i++] = task;
-        else tasks_.erase(tasks_.begin() + static_cast<std::ptrdiff_t>(i));
+    // All scripts together get a limited slice of each frame. Scripts that do not fit
+    // are first in line on the next one.
+    const auto stop = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
+    const std::size_t count = tasks_.size();
+    std::vector<Task> kept;
+    kept.reserve(count);
+    std::size_t next = 0;
+    bool cut = false;
+    const std::size_t first = count ? nextTask_ % count : 0;
+    for (std::size_t n = 0; n < count; ++n) {
+        Task task = tasks_[(first + n) % count];
+        if (!cut && std::chrono::steady_clock::now() >= stop) { cut = true; next = kept.size(); }
+        if (cut || task.wake > clock_) { kept.push_back(task); continue; }
+        int arguments = 0;
+        if (task.started) { lua_pushnumber(task.thread, clock_ - task.since); arguments = 1; }
+        task.started = true;
+        if (resume(task, arguments)) kept.push_back(task);
     }
+    tasks_ = std::move(kept);
+    nextTask_ = next;
 }
 
 } // namespace nexora::scripting

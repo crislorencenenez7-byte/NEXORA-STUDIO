@@ -1,5 +1,13 @@
 # Package changelog — 23 December 2026
 
+## 1.8.0
+
+- The whole engine world is saved, so Folders, Models and attributes survive reopening.
+- Project panel: save a copy to a file, open a project file, and up to 8 restore points.
+- A save that cannot be read is kept aside and not overwritten.
+- Script limits: Instances, name and source length, script count and time per frame.
+- The updater only installs APKs named NEXORA-Studio-*.
+
 ## 1.7.1
 
 - One Workspace node in the Explorer holds the parts (including the Baseplate) and Workspace scripts.

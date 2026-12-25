@@ -37,7 +37,14 @@ import java.security.MessageDigest
 
 class MainActivity : Activity() {
 
+    private companion object {
+        const val REQUEST_SAVE_FILE = 4101
+        const val REQUEST_OPEN_FILE = 4102
+        const val MAX_PROJECT_BYTES = 5 * 1024 * 1024
+    }
+
     private lateinit var webView: WebView
+    private var pendingExport: String? = null
     private lateinit var assetLoader: WebViewAssetLoader
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -275,7 +282,8 @@ class MainActivity : Activity() {
                     val name = asset.optString("name")
                     val url = asset.optString("browser_download_url")
 
-                    if (name.endsWith(".apk", true) &&
+                    if (name.startsWith("NEXORA-Studio-") &&
+                        name.endsWith(".apk", true) &&
                         url.startsWith("https://github.com/") &&
                         !url.contains("/archive/")) {
                         apkName = name
@@ -369,6 +377,38 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun runLuau(source: String): String = NexoraEngine.run(source)
+
+        @JavascriptInterface
+        fun saveWorld(): String = NexoraEngine.save()
+
+        @JavascriptInterface
+        fun loadWorld(data: String): Boolean = NexoraEngine.load(data)
+
+        @JavascriptInterface
+        fun saveFile(name: String, content: String) {
+            runOnUiThread {
+                pendingExport = content
+                startFilePicker(
+                    Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/octet-stream")
+                        .putExtra(Intent.EXTRA_TITLE, name),
+                    REQUEST_SAVE_FILE
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun openFile() {
+            runOnUiThread {
+                startFilePicker(
+                    Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*"),
+                    REQUEST_OPEN_FILE
+                )
+            }
+        }
 
         @JavascriptInterface
         fun syncScene(records: String): String = NexoraEngine.sync(records)
@@ -716,6 +756,52 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemUI()
+    }
+
+    private fun startFilePicker(intent: Intent, request: Int) {
+        try {
+            startActivityForResult(intent, request)
+        } catch (e: Exception) {
+            tellPage("window.nexoraFileMessage", "No file app is available.")
+        }
+    }
+
+    private fun tellPage(function: String, text: String) {
+        webView.evaluateJavascript("$function && $function(${JSONObject.quote(text)})", null)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SAVE_FILE && requestCode != REQUEST_OPEN_FILE) return
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            pendingExport = null
+            return
+        }
+        try {
+            if (requestCode == REQUEST_SAVE_FILE) {
+                val content = pendingExport ?: error("Nothing to save")
+                contentResolver.openOutputStream(uri, "wt")!!.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                pendingExport = null
+                tellPage("window.nexoraFileMessage", "Project file saved.")
+            } else {
+                val bytes = contentResolver.openInputStream(uri)!!.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        out.write(buffer, 0, count)
+                        if (out.size() > MAX_PROJECT_BYTES) error("File is too large")
+                    }
+                    out.toByteArray()
+                }
+                tellPage("window.nexoraFileOpened", bytes.toString(Charsets.UTF_8))
+            }
+        } catch (e: Exception) {
+            tellPage("window.nexoraFileMessage", "The file could not be ${if (requestCode == REQUEST_SAVE_FILE) "saved" else "opened"}.")
+        }
     }
 
     override fun onDestroy() {

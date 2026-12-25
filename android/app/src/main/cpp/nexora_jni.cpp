@@ -43,3 +43,13 @@ extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_nexora_studio_NexoraEngine_nativePlay(JNIEnv* env, jobject, jbyteArray command) {
     return write(env, session().play(read(env, command)));
 }
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_nexora_studio_NexoraEngine_nativeSave(JNIEnv* env, jobject) {
+    return write(env, session().save());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nexora_studio_NexoraEngine_nativeLoad(JNIEnv* env, jobject, jbyteArray data) {
+    return session().load(read(env, data)) ? JNI_TRUE : JNI_FALSE;
+}

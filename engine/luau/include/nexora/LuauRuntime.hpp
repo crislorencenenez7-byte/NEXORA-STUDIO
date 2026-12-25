@@ -68,7 +68,9 @@ private:
     static int waitThunk(lua_State* state);
     static int requireThunk(lua_State* state);
     static int gameIndexThunk(lua_State* state);
-    struct Task { lua_State* thread; int ref; double wake; double since; };
+    struct Task { lua_State* thread; int ref; double wake; double since; bool started; };
+    static constexpr std::size_t maxTasks = 200;
+    std::size_t nextTask_ = 0;
     bool resume(Task& task, int arguments);
     std::vector<Task> tasks_;
     double clock_ = 0;

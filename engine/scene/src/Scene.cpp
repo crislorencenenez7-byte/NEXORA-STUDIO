@@ -325,15 +325,20 @@ bool DataModel::clearAllChildren(SceneObject* instance) {
     return true;
 }
 
-void DataModel::purgeDestroyed() {
-    for (auto it = objects_.begin(); it != objects_.end();) {
-        if ((*it)->destroyed) {
-            byId_.erase((*it)->id);
-            it = objects_.erase(it);
-        } else {
-            ++it;
-        }
+void DataModel::destroyUnparented() {
+    std::vector<SceneObject*> orphans;
+    for (const auto& item : objects_) {
+        if (!item->destroyed && !item->isService && item.get() != root() && !item->parent) orphans.push_back(item.get());
     }
+    for (auto* item : orphans) destroy(item);
+}
+
+void DataModel::purgeDestroyed() {
+    for (const auto& item : objects_) {
+        if (item->destroyed) byId_.erase(item->id);
+    }
+    // One pass: erasing one at a time is quadratic when a script made thousands.
+    std::erase_if(objects_, [](const auto& item) { return item->destroyed; });
 }
 
 bool DataModel::setProperty(SceneObject* instance, std::string_view property, const PropertyValue& value) {

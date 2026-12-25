@@ -94,6 +94,9 @@ public:
     SceneObject* createInstanceAs(const std::string& className, const std::string& id) { return createInstanceWithId(className, id); }
     // Frees destroyed Instances. Call only while no script VM or caller holds pointers to them.
     void purgeDestroyed();
+    void destroyUnparented();
+    // Includes destroyed Instances that still hold memory.
+    std::size_t instanceCount() const noexcept { return objects_.size(); }
     SceneObject* createObject(const std::string& className) { return createInstance(className); }
     // Changes every time deserialize() replaces the hierarchy.
     std::uint64_t generation() const noexcept { return generation_; }

@@ -51,3 +51,9 @@
   .studio .right-column > .properties-panel { flex: 1 1 0; min-height: 0; }
 }
 .tree-workspace { padding-left: 10px; }
+
+/* Project and recovery panel */
+.project-panel { position: fixed; z-index: 900; top: 40px; left: 50%; transform: translateX(-50%); width: min(420px, 92vw); max-height: calc(100vh - 56px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid #ffffff30; border-radius: 10px; background: #151b24; color: #eef3f8; font-size: 13px; }
+.project-panel header { display: flex; justify-content: space-between; align-items: center; }
+.project-panel button { min-height: 36px; border: 0; border-radius: 6px; background: #243043; color: inherit; font: inherit; }
+.project-panel h4, .project-panel p { margin: 4px 0 0; }
