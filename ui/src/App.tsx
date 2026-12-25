@@ -31,6 +31,8 @@ import { canPlay, defaultParent, hasEngine, runScript, syncScene, type Scene, ty
 import { KINDS, ScriptRow, ScriptServices, type ScriptActions } from './ScriptTree'
 import PlayMode from './PlayMode'
 import './compact.css'
+import './theme.css'
+import PublishPanel from './PublishPanel'
 import ProjectPanel from './ProjectPanel'
 import { keepVersion, openFile, parseProject, restoreSavedWorld, saveFile, type ProjectData } from './project'
 
@@ -195,6 +197,7 @@ function App() {
   const finishLoading = useCallback(() => setShowLoading(false), [])
   const [playOpen, setPlayOpen] = useState(false)
   const [projectOpen, setProjectOpen] = useState(false)
+  const [publishOpen, setPublishOpen] = useState(false)
   const [workspaceMenu, setWorkspaceMenu] = useState(false)
   const [showToolbox, setShowToolbox] = useState(() => window.innerHeight > 500)
   const [showOutput, setShowOutput] = useState(() => window.innerHeight > 500)
@@ -374,6 +377,7 @@ function App() {
       setScripts(result.scripts)
       scriptsRef.current = result.scripts
       recordHistory({ objects: result.objects, scripts: result.scripts })
+      setShowOutput(true)
       log(`▶ Run ${activeScript.name}`)
       result.output.split('\n').filter(Boolean).forEach(line => log(line))
       log(result.ok ? '✔ Script finished.' : '✖ Script failed.')
@@ -931,6 +935,11 @@ function App() {
   return (
     <main className={`studio${showToolbox ? '' : ' no-toolbox'}${showOutput ? '' : ' no-output'}`} ref={studioRef}>
       {playOpen && <PlayMode onStop={() => setPlayOpen(false)} />}
+      {publishOpen && <PublishPanel onClose={() => setPublishOpen(false)} buildPackage={() => JSON.stringify({
+        format: 'nexora-package', version: 1, engine: '1.9.0',
+        objects: objectsRef.current, scripts: scriptsRef.current,
+        world: window.NexoraAndroid?.saveWorld?.() || undefined
+      })} />}
       {projectOpen && <ProjectPanel onClose={() => setProjectOpen(false)} onExport={() => exportProject('nexora')}
         onOpen={openProjectFile} onRestore={data => replaceProject(data, 'Restored. Undo brings the previous project back.')} />}
       {updateVersion && (
@@ -987,13 +996,13 @@ function App() {
 
         <div className="top-actions">
           <button className="icon-button" title="Save project" onClick={saveProject}><Save size={17} /></button>
-          <button className="publish-button" onClick={() => setActiveTab('Export')}>Export / Publish</button>
+          <button className="publish-button" onClick={() => { commit({ objects: objectsRef.current, scripts: scriptsRef.current }); setPublishOpen(true) }}>Publish</button>
         </div>
       </header>
 
       <nav className="ribbon">
         <div className="ribbon-tabs">
-          {['Home', 'Model', 'Assets', 'Terrain', 'Test', 'Animation', 'Audio', 'AI', 'Visual', 'Export'].map(tab => (
+          {['Home', 'Test'].map(tab => (
             <button
               key={tab}
               className={activeTab === tab ? 'ribbon-tab active' : 'ribbon-tab'}
@@ -1365,7 +1374,7 @@ function App() {
       </section>
 
       <footer className="statusbar">
-        <span><span className="status-dot" /> NEXORA Studio v1.8.0</span>
+        <span><span className="status-dot" /> NEXORA Studio v1.9.0</span>
         <span><Code2 size={13} /> React + Three.js</span>
         <span>Ready</span>
       </footer>

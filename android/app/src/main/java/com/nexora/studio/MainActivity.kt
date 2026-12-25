@@ -160,6 +160,11 @@ class MainActivity : Activity() {
                     request: WebResourceRequest
                 ): WebResourceResponse? {
 
+                    // Publishing talks to this one server over HTTPS.
+                    if (request.url.scheme == "https" && request.url.host == "mxcbrzdrnuornsezxljp.supabase.co") {
+                        return null
+                    }
+
                     if (!isTrustedAppUrl(request.url)) {
                         return WebResourceResponse(
                             "text/plain",

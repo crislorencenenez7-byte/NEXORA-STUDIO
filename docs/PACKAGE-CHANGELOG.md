@@ -1,5 +1,11 @@
 # Package changelog — 23 December 2026
 
+## 1.9.0
+
+- Publish, update and unpublish games on NEXORA Releases with a username and password.
+- Navy and gold theme; ribbon shows only working tabs.
+- Fixed: Run output was hidden on phones.
+
 ## 1.8.0
 
 - The whole engine world is saved, so Folders, Models and attributes survive reopening.

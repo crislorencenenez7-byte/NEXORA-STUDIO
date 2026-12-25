@@ -1,0 +1,12 @@
+/* NEXORA navy and gold, applied over the existing layout. */
+.studio { background: #0b1220; }
+.studio .topbar, .studio .ribbon, .studio .statusbar { background: #111a2e; border-color: #24314f; }
+.studio .panel { background: #111a2e; border-color: #24314f; border-radius: 10px; }
+.studio .ribbon-tab.active { color: #e3bd4a; border-color: #e3bd4a; }
+.studio .tool.active, .studio .tool[aria-pressed='true'] { background: #e3bd4a22; border-color: #e3bd4a80; color: #f4d77a; }
+.studio .publish-button { background: #e3bd4a; border: 0; color: #171104; font-weight: 700; }
+.studio button:focus-visible { outline: 2px solid #e3bd4a; outline-offset: 1px; }
+.project-panel form { display: flex; flex-direction: column; gap: 6px; }
+.project-panel input, .project-panel select, .project-panel textarea { min-height: 36px; border: 1px solid #24314f; border-radius: 6px; background: #0b1220; color: inherit; font: inherit; padding: 4px 10px; }
+.project-panel button.primary { background: #e3bd4a; color: #171104; font-weight: 700; }
+.project-panel button:disabled { opacity: .5; }
