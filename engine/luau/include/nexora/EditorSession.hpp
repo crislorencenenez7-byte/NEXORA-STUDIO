@@ -27,7 +27,7 @@ public:
     std::string run(std::string_view source);
 
     // Play-test commands, fields separated by 0x1F:
-    // "start" | "step", seconds, moveX, moveZ, jump | "tune", walkSpeed, jumpPower | "stop".
+    // "start" | "step", seconds, moveX, moveZ, jump | "tune", walkSpeed, jumpPower | "admin", name | "respawn" | "stop".
     std::string play(std::string_view command);
 
     // The complete world, including Folders, Models and attributes.
@@ -47,6 +47,8 @@ private:
     std::string playOutput_;
     std::string sentScenery_;
     int outputLines_ = 0;
+    int adminCount_ = 0;
+    int respawnCount_ = 0;
 };
 
 } // namespace nexora::scripting

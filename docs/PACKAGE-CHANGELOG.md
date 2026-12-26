@@ -1,5 +1,11 @@
 # Package changelog — 23 December 2026
 
+## 1.10.0
+
+- Bigger Output and Properties panels.
+- Engine support for admin events and respawn; a player menu (Resume, Respawn, Leave) used by NEXORA Releases.
+- Play Mode updates meshes in place when scripts move parts.
+
 ## 1.9.1
 
 - UI size button: Normal, Small (default) or Tiny, for the whole editor. Play Mode stays full size.

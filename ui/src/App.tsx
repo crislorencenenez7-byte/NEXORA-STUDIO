@@ -204,7 +204,7 @@ function App() {
   useEffect(() => { applyScale(playOpen ? 1 : UI_SIZES[uiSize].scale) }, [playOpen, uiSize])
   const [workspaceMenu, setWorkspaceMenu] = useState(false)
   const [showToolbox, setShowToolbox] = useState(() => window.innerHeight > 650)
-  const [showOutput, setShowOutput] = useState(() => window.innerHeight > 650)
+  const [showOutput, setShowOutput] = useState(true)
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
   const [updateStatus, setUpdateStatus] = useState('Ready to download')
   const [updateProgress, setUpdateProgress] = useState(0)
@@ -1383,7 +1383,7 @@ function App() {
       </section>
 
       <footer className="statusbar">
-        <span><span className="status-dot" /> NEXORA Studio v1.9.1</span>
+        <span><span className="status-dot" /> NEXORA Studio v1.10.0</span>
         <span><Code2 size={13} /> React + Three.js</span>
         <span>Ready</span>
       </footer>

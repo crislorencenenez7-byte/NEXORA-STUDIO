@@ -57,3 +57,18 @@
 .project-panel header { display: flex; justify-content: space-between; align-items: center; }
 .project-panel button { min-height: 36px; border: 0; border-radius: 6px; background: #243043; color: inherit; font: inherit; }
 .project-panel h4, .project-panel p { margin: 4px 0 0; }
+
+/* Roomier Properties and Output */
+.studio .properties-panel { font-size: 14px; }
+.studio .properties-panel input, .studio .properties-panel select { min-height: 36px; font-size: 14px; }
+.studio .output-panel { font-size: 13px; }
+@media (max-height: 650px) {
+  .studio .output-panel { max-height: 160px; min-height: 130px; }
+  .studio .right-column { grid-template-rows: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .studio .right-column > .explorer-panel { flex: 1 1 0; }
+  .studio .right-column > .properties-panel { flex: 1.2 1 0; }
+}
+@media (min-width: 651px) {
+  .studio .workspace, .studio.no-toolbox .workspace { grid-template-columns: minmax(0, 1fr) minmax(230px, 27%); }
+  .studio:not(.no-toolbox) .workspace { grid-template-columns: minmax(120px, 14%) minmax(0, 1fr) minmax(230px, 27%); }
+}

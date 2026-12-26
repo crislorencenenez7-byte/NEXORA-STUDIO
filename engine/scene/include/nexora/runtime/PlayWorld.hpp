@@ -26,6 +26,7 @@ public:
     bool ok() const noexcept { return character_ != nullptr; }
     void step(double seconds, const PlayInput& input);
     void tune(double walkSpeed, double jumpPower);
+    void respawn(); // back to the SpawnLocation
 
     scene::DataModel& model() noexcept { return model_; }
     scene::SceneObject* character() noexcept { return character_; }
@@ -42,7 +43,6 @@ private:
     struct Box { scene::Vector3Value min, max; };
     void collectColliders();
     void buildCharacter();
-    void respawn();
     void substep(double seconds, const PlayInput& input);
     void placeRig();
     void readScriptChanges();

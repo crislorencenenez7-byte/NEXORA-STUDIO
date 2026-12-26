@@ -143,6 +143,17 @@ int main() {
     check(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(900), "one frame cannot run every runaway script");
     busy.play("stop");
 
+    scripting::EditorSession admin;
+    admin.sync(record("floor", "workspace", "Floor") + '\x1d' + scriptRecord("Admin", "ServerScriptService", "Script",
+        "while true do task.wait() if workspace:GetAttribute('AdminEventId') then print(workspace:GetAttribute('AdminEvent')) break end end"));
+    admin.play("start");
+    admin.play("admin\x1f" "lava");
+    std::string heard;
+    for (int i = 0; i < 3; ++i) heard += admin.play("step\x1f" "0.05\x1f" "0\x1f" "0\x1f" "0");
+    check(heard.find("lava") != std::string::npos, "scripts receive admin events");
+    check(admin.play("respawn").find("\"ok\":true") != std::string::npos, "respawn command");
+    admin.play("stop");
+
     if (failures) return 1;
     std::cout << "PASS: Luau safety smoke.\n";
     return 0;

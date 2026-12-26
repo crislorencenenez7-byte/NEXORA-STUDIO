@@ -259,6 +259,17 @@ std::string EditorSession::play(std::string_view command) {
         play_->step(number(1), {number(2), number(3), number(4) != 0});
     }
     if (fields[0] == "tune") play_->tune(number(1), number(2));
+    // Events from outside the game. Scripts read them as attributes of workspace.
+    if (fields[0] == "admin" && fields.size() > 1 && fields[1].size() <= 20) {
+        auto& target = play_->model();
+        target.setAttribute(target.workspace(), "AdminEvent", fields[1]);
+        target.setAttribute(target.workspace(), "AdminEventId", static_cast<double>(++adminCount_));
+    }
+    if (fields[0] == "respawn") {
+        play_->respawn();
+        auto& target = play_->model();
+        target.setAttribute(target.workspace(), "RespawnId", static_cast<double>(++respawnCount_));
+    }
 
     auto& world = play_->model();
     const auto describe = [](const SceneObject* item) {

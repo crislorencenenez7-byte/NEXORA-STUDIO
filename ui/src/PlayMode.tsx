@@ -22,7 +22,11 @@ function place(mesh: THREE.Mesh, part: RigPart) {
   mesh.scale.set(...part.size)
 }
 
-export default function PlayMode({ onStop }: { onStop: () => void }) {
+// With `game` set, the editor controls are hidden and a player menu is shown instead.
+export default function PlayMode({ onStop, game = false, extra }: { onStop: () => void; game?: boolean; extra?: React.ReactNode }) {
+  const [menu, setMenu] = useState(false)
+  const paused = useRef(false)
+  const respawn = useRef(false)
   const hostRef = useRef<HTMLDivElement>(null)
   const stick = useRef({ x: 0, y: 0 })
   const jump = useRef(false)
@@ -58,16 +62,32 @@ export default function PlayMode({ onStop }: { onStop: () => void }) {
     const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1000)
 
     let scenery: THREE.Mesh[] = []
+    const byId = new Map<string, { mesh: THREE.Mesh; shape: string }>()
     const dispose = (mesh: THREE.Mesh) => {
       scene.remove(mesh)
       mesh.geometry.dispose()
       ;(mesh.material as THREE.Material).dispose()
     }
     // Scripts can change the world, so the engine resends it when it differs.
+    // Meshes are updated in place; recreating them every frame is too slow on a phone.
     const rebuild = (parts: RigPart[]) => {
-      scenery.forEach(dispose)
-      scenery = parts.map(makeMesh)
-      scenery.forEach(mesh => scene.add(mesh))
+      const seen = new Set<string>()
+      scenery = parts.map(part => {
+        seen.add(part.id)
+        let entry = byId.get(part.id)
+        if (entry && entry.shape !== part.shape) { dispose(entry.mesh); entry = undefined }
+        if (!entry) {
+          entry = { mesh: makeMesh(part), shape: part.shape }
+          byId.set(part.id, entry)
+          scene.add(entry.mesh)
+        } else {
+          place(entry.mesh, part)
+          entry.mesh.visible = part.transparency < 1
+          ;(entry.mesh.material as THREE.MeshStandardMaterial).color.set(part.color)
+        }
+        return entry.mesh
+      })
+      byId.forEach((entry, id) => { if (!seen.has(id)) { dispose(entry.mesh); byId.delete(id) } })
     }
     const report = (state: PlayState) => {
       const lines = state.output?.split('\n').filter(Boolean)
@@ -137,6 +157,12 @@ export default function PlayMode({ onStop }: { onStop: () => void }) {
       frame = requestAnimationFrame(loop)
       const seconds = Math.min((now - previous) / 1000, 0.1)
       previous = now
+      if (paused.current) return
+      if (respawn.current) {
+        respawn.current = false
+        const state = playCommand('respawn')
+        if (state) report(state)
+      }
       const right = stick.current.x + (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0)
       const forward = -stick.current.y + (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0)
       const moveX = -Math.sin(yaw) * forward + Math.cos(yaw) * right
@@ -190,10 +216,20 @@ export default function PlayMode({ onStop }: { onStop: () => void }) {
     <div className="play-mode">
       <div className="play-canvas" ref={hostRef} />
       <div className="play-bar">
-        <span className="play-badge">● PLAY MODE</span>
-        <button onClick={() => setShowTree(v => !v)}>Explorer</button>
-        <button className="play-stop" onClick={onStop}>■ Stop</button>
+        {extra}
+        {game ? <button aria-label="Menu" onClick={() => { paused.current = true; setMenu(true) }}>☰</button> : <>
+          <span className="play-badge">● PLAY MODE</span>
+          <button onClick={() => setShowTree(v => !v)}>Explorer</button>
+          <button className="play-stop" onClick={onStop}>■ Stop</button>
+        </>}
       </div>
+      {menu && (
+        <div className="play-menu" role="dialog" aria-label="Game menu">
+          <button onClick={() => { paused.current = false; setMenu(false) }}>▶ Resume</button>
+          <button onClick={() => { respawn.current = true; paused.current = false; setMenu(false) }}>↺ Respawn</button>
+          <button className="play-stop" onClick={onStop}>✕ Leave</button>
+        </div>
+      )}
       {error && <div className="play-error">{error}</div>}
       {output.length > 0 && <pre className="play-output">{output.join('\n')}</pre>}
       {showTree && state && (
