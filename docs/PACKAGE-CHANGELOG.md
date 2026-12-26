@@ -1,5 +1,9 @@
 # Package changelog — 23 December 2026
 
+## 1.9.1
+
+- UI size button: Normal, Small (default) or Tiny, for the whole editor. Play Mode stays full size.
+
 ## 1.9.0
 
 - Publish, update and unpublish games on NEXORA Releases with a username and password.

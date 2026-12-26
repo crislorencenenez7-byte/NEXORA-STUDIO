@@ -32,6 +32,7 @@ import { KINDS, ScriptRow, ScriptServices, type ScriptActions } from './ScriptTr
 import PlayMode from './PlayMode'
 import './compact.css'
 import './theme.css'
+import { UI_SIZES, applyScale, saveSize, savedSize } from './uiScale'
 import PublishPanel from './PublishPanel'
 import ProjectPanel from './ProjectPanel'
 import { keepVersion, openFile, parseProject, restoreSavedWorld, saveFile, type ProjectData } from './project'
@@ -198,9 +199,12 @@ function App() {
   const [playOpen, setPlayOpen] = useState(false)
   const [projectOpen, setProjectOpen] = useState(false)
   const [publishOpen, setPublishOpen] = useState(false)
+  const [uiSize, setUiSize] = useState(savedSize)
+  // Play Mode keeps full-size touch controls.
+  useEffect(() => { applyScale(playOpen ? 1 : UI_SIZES[uiSize].scale) }, [playOpen, uiSize])
   const [workspaceMenu, setWorkspaceMenu] = useState(false)
-  const [showToolbox, setShowToolbox] = useState(() => window.innerHeight > 500)
-  const [showOutput, setShowOutput] = useState(() => window.innerHeight > 500)
+  const [showToolbox, setShowToolbox] = useState(() => window.innerHeight > 650)
+  const [showOutput, setShowOutput] = useState(() => window.innerHeight > 650)
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
   const [updateStatus, setUpdateStatus] = useState('Ready to download')
   const [updateProgress, setUpdateProgress] = useState(0)
@@ -1062,6 +1066,11 @@ function App() {
             setSelectedIds(new Set(['spawn']))
             log('New Baseplate. Press Undo to bring the previous world back.')
           }}>New Baseplate</button>
+          <button className="tool" onClick={() => {
+            const next = (uiSize + 1) % UI_SIZES.length
+            saveSize(next)
+            setUiSize(next)
+          }}>UI: {UI_SIZES[uiSize].label}</button>
           <button className="tool" aria-pressed={showToolbox} onClick={() => setShowToolbox(v => !v)}>Toolbox</button>
           <button className="tool" aria-pressed={showOutput} onClick={() => setShowOutput(v => !v)}>Output</button>
         </div>
@@ -1374,7 +1383,7 @@ function App() {
       </section>
 
       <footer className="statusbar">
-        <span><span className="status-dot" /> NEXORA Studio v1.9.0</span>
+        <span><span className="status-dot" /> NEXORA Studio v1.9.1</span>
         <span><Code2 size={13} /> React + Three.js</span>
         <span>Ready</span>
       </footer>

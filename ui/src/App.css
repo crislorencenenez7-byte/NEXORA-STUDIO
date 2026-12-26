@@ -356,7 +356,7 @@
 }
 
 /* Landscape screens with limited vertical space */
-@media (max-height: 500px) {
+@media (max-height: 650px) {
   .topbar {
     height: 38px;
   }
@@ -806,7 +806,7 @@
 }
 
 /* Short landscape height */
-@media (max-height: 500px) {
+@media (max-height: 650px) {
   .output-panel {
     flex-basis: 65px;
     min-height: 55px;

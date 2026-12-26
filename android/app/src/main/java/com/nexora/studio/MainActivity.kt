@@ -134,6 +134,7 @@ class MainActivity : Activity() {
         webView = WebView(this).apply {
             setBackgroundColor(Color.rgb(15, 17, 22))
             settings.javaScriptEnabled = true
+            settings.useWideViewPort = true // lets the page's UI size setting take effect
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
